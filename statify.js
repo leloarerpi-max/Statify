@@ -2568,7 +2568,7 @@ function render(){
     document.body.classList.toggle('sport-foot',FT);
     document.querySelectorAll('#sportSeg button').forEach(b=>b.classList.toggle('on',b.dataset.sport===ui.sport));
     { const ICO={home:'🏠',games:'📋',matches:'📋',players:'👤',teams:'🛡️',standings:'📊',table:'📊',multi:'🔥',race:'🎯',records:'🏅',compare:'⚖️',rest:'😴',cal:'📅',studio:'🎨'}, cl=l=>l.replace(/^🔥\s*/,'');
-      const PRI=FT?['home','matches','multi','table']:['home','games','players','teams'], pri=TT.filter(([k])=>PRI.includes(k)), rest=TT.filter(([k])=>!PRI.includes(k)), inRest=rest.some(([k])=>k===cur);
+      const PRI=FT?['home','matches','multi','table']:(window.innerWidth>=1100?['home','games','standings']:['home','games','players','teams']), pri=TT.filter(([k])=>PRI.includes(k)), rest=TT.filter(([k])=>!PRI.includes(k)), inRest=rest.some(([k])=>k===cur);
       const nLive=FT?(liveData.items||[]).filter(x=>x.k==='f'&&x.st==='in').length:0;
       const tb=([k,l])=>`<button data-act="tab" data-t="${k}" class="${cur===k?'on':''}"><i>${ICO[k]||'•'}</i><span>${esc(cl(l))}${k==='multi'&&nLive?` <b class="tabbadge">${nLive}</b>`:''}</span></button>`;
       $('#tabs').innerHTML=pri.map(tb).join('')+`<button data-act="pronos"><i>🎯</i><span>Pronos</span></button><button data-act="tabmore" class="${inRest||ui.tabMore?'on':''}"><i>⋯</i><span>Plus</span></button>`+(ui.tabMore?`<div class="tabsheet">${rest.map(tb).join('')}</div>`:''); }
@@ -2882,7 +2882,7 @@ let parisBusy=false, parisAgain=false, parisLocalH='';
 const parisHash=s=>{ let n=0; for(let i=0;i<s.length;i++) n=(n*31+s.charCodeAt(i))|0; return String(n); };
 const parisRead=()=>{ try{ return JSON.parse(localStorage.getItem(PARIS_KEY))||{}; }catch(e){ return {}; } };
 function parisItems(S){ const o={};
-  [['football','f'],['tennis','t']].forEach(([sp,p])=>{ (Array.isArray(S[sp])?S[sp]:[]).forEach(b=>{ if(b&&b.id!=null) o[p+':'+b.id]=b; });
+  [['football','f'],['tennis','t'],['basketball','b']].forEach(([sp,p])=>{ (Array.isArray(S[sp])?S[sp]:[]).forEach(b=>{ if(b&&b.id!=null) o[p+':'+b.id]=b; });
     ((S.combos&&Array.isArray(S.combos[sp]))?S.combos[sp]:[]).forEach(c=>{ if(c&&c.id!=null) o['c'+p+':'+c.id]=c; }); });
   return o; }
 async function parisFind(force){
@@ -2913,8 +2913,8 @@ async function parisSync(why){
         const kept=old.filter(x=>live(p+':'+x.id)).map(x=>res[p+':'+x.id].v), seen=new Set(old.map(x=>p+':'+x.id));
         const added=Object.keys(res).filter(k=>k.startsWith(p+':')&&live(k)&&!seen.has(k)).map(k=>res[k].v);
         return [...added,...kept]; };
-    const N=Object.assign({},S); N.football=put(S.football,'f'); N.tennis=put(S.tennis,'t');
-    N.combos=Object.assign({},S.combos||{}); N.combos.football=put((S.combos||{}).football,'cf'); N.combos.tennis=put((S.combos||{}).tennis,'ct');
+    const N=Object.assign({},S); N.football=put(S.football,'f'); N.tennis=put(S.tennis,'t'); if(Array.isArray(S.basketball)||Object.keys(res).some(k=>k.startsWith('b:'))) N.basketball=put(S.basketball,'b');
+    N.combos=Object.assign({},S.combos||{}); N.combos.football=put((S.combos||{}).football,'cf'); N.combos.tennis=put((S.combos||{}).tennis,'ct'); if(Array.isArray((S.combos||{}).basketball)||Object.keys(res).some(k=>k.startsWith('cb:'))) N.combos.basketball=put((S.combos||{}).basketball,'cb');
     const before=JSON.stringify(S), after=JSON.stringify(N), localChanged=before!==after;
     if(localChanged){ const cur=localStorage.getItem(PARIS_KEY); if(cur!==null&&cur!==before){ parisAgain=true; return false; }   // modifié pendant la synchro : on recommence
       try{ localStorage.setItem(PARIS_KEY,after); }catch(e){} }
@@ -3120,7 +3120,7 @@ function liveItem(kind,lg,e){
   const it={k:kind,lg,id:String(e.id),st:st.state||'pre',done:!!st.completed,sn,per,h:side(h),a:side(a),t:Date.now(),d:e.date,lab:kind==='n'?nLbl(sn,clk,per,st.shortDetail):fLbl(sn,clk,per,st.shortDetail)};
   if(kind==='f'){ it.ev=(c.details||[]).filter(x=>(x.scoringPlay||x.redCard)&&!x.shootout).map(x=>{ const ai=(x.athletesInvolved||[])[0]||{}, tid=String((x.team||{}).id||'');
       return {g:!!x.scoringPlay,rc:!!x.redCard&&!x.scoringPlay,og:!!x.ownGoal,pg:!!x.penaltyKick,m:(x.clock&&x.clock.displayValue)||'',p:ai.shortName||ai.displayName||'',s:tid===it.h.id?'h':tid===it.a.id?'a':''}; }); }
-  else { const tp=x=>{ const l=(x.leaders||[]).find(y=>y.name==='points'), t=l&&l.leaders&&l.leaders[0]; return t&&t.athlete?(t.athlete.shortName||t.athlete.displayName)+' '+(t.displayValue||'')+' pts':''; }; it.h.top=tp(h); it.a.top=tp(a); }
+  else { const tp=x=>{ const l=(x.leaders||[]).find(y=>y.name==='points'), t=l&&l.leaders&&l.leaders[0]; return t&&t.athlete?(t.athlete.shortName||t.athlete.displayName)+' '+(t.displayValue||'')+' pts':''; }; it.h.top=tp(h); it.a.top=tp(a); const lsx=c=>(c.linescores||[]).map(z=>+z.value||0); it.ls={h:lsx(h),a:lsx(a)}; }
   if(kind==='f'){   // tirs au but : score de la séance (shootoutScore) et chaque tir (reussi / manqué) ; affichés seulement s'il y en a
     const k=(c.details||[]).filter(x=>x.shootout).map(x=>{ const tid=String((x.team||{}).id||''); return {s:tid===it.h.id?'h':tid===it.a.id?'a':'',ok:!!x.scoringPlay}; }).filter(z=>z.s);
     const sp=t=>(t&&t.shootoutScore!=null&&t.shootoutScore!=='')?+t.shootoutScore:null; let ph=sp(h), pa=sp(a);
@@ -3203,7 +3203,7 @@ function liveFootRow(x,mine,rk,go,fl,barHtml,lg,rich){
 /* score qui bascule (panneau de stade) : l'ancien chiffre part vers le haut, le nouveau arrive par le bas puis grossit */
 const mxReduce=()=>{ try{ return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } };
 const mxFlipHtml=(o,n,slow)=>`<span class="mxflip anim${slow?' slow':''}"><i class="o">${o}</i><i class="n">${n}</i></span>`;
-function mxScoreHtml(x){ const m=liveMem['f'+x.id], now=Date.now();
+function mxScoreHtml(x){ const m=liveMem[x.k+x.id], now=Date.now();
   if(!mxReduce()&&m&&m.sd&&!m.vd&&now-m.chg<5000){ const [oh,oa]=String(m.old||'').split('-').map(Number);
     const h=!isNaN(oh)&&oh!==x.h.s?mxFlipHtml(oh,x.h.s):x.h.s, a=!isNaN(oa)&&oa!==x.a.s?mxFlipHtml(oa,x.a.s):x.a.s; return h+'<small> – </small>'+a; }
   return x.h.s+'<small> – </small>'+x.a.s; }
@@ -3217,8 +3217,8 @@ function mxFlipDom(el,old,x,sd,slow){ if(!el||!old||mxReduce()) return; const [o
 /* paris qui basculent pendant un match : « Ton pari repasse ! » / « ne passe plus » */
 function mxBetWatch(){
   if(ui.sport!=='foot') return;
-  for(const x of (liveData.items||[])){ if(x.k!=='f'||x.st!=='in') continue;
-    for(const b of mxBets(x.id)){ const k=x.id+':'+(b.id||b.prono), good=b.e==='ok'||b.e==='won', bad=b.e==='live', o=mxBetSt[k]; mxBetSt[k]=good?'g':bad?'b':'n';
+  for(const x of (liveData.items||[])){ if((x.k!=='f'&&x.k!=='n')||x.st!=='in') continue;
+    for(const b of mxBetsX(x)){ const k=x.id+':'+(b.id||b.prono), good=b.e==='ok'||b.e==='won', bad=b.e==='live', o=mxBetSt[k]; mxBetSt[k]=good?'g':bad?'b':'n';
       if(!o||o===mxBetSt[k]||o==='n') continue;
       if(good) mxToast(true,b.combo?'Ton combiné repasse !':'Ton pari repasse !',`${esc(b.prono)} · ${esc(x.h.n)} ${x.h.s}-${x.a.s} ${esc(x.a.n)}`);
       else if(bad&&o==='g') mxToast(false,b.combo?'Ton combiné ne passe plus':'Ton pari ne passe plus',`${esc(b.prono)} · ${esc(x.h.n)} ${x.h.s}-${x.a.s} ${esc(x.a.n)}${b.need?' · il faut '+esc(b.need):''}`); } } }
@@ -3265,7 +3265,7 @@ async function mxFeedTick(){
   finally{ mxFeedBusy=false; } }
 /* but : le match passe devant 8 s, puis retour au multiplex */
 const mxFQ=[]; let mxFOn=null, mxFT=0;
-const mxFrontPref=()=>{ try{ return localStorage.getItem('suivi-mx-front')!=='0'; }catch(e){ return true; } };
+const mxFrontPref=()=>false;   // pop-up « match devant à chaque but » supprimée
 function mxFrontPush(id,sd,old){ if(ui.sport!=='foot'||ui.ftab!=='multi'||!mxFrontPref()||document.hidden) return;
   if((mxFOn&&mxFOn.id===id)||mxFQ.some(q=>q.id===id)) return; if(mxFQ.length>=3) mxFQ.shift(); mxFQ.push({id,sd,old}); if(!mxFOn) mxFrontNext(); }
 function mxFrontClose(){ clearInterval(mxFT); const o=document.getElementById('mxFront'); if(o) o.remove(); mxFOn=null; setTimeout(mxFrontNext,300); }
@@ -3305,6 +3305,7 @@ function mxPush(x){ const H=mxHist[x.id]; if(!H||H.length<2) return ''; const no
   if(da>=3&&da>=2*Math.max(1,dh)) return `<b>${esc(x.a.n)} pousse</b> : ${da} tirs à ${dh} sur les ${min} dernières minutes`;
   return `Match ouvert : ${dh} tirs à ${da} sur les ${min} dernières minutes`; }
 // paris du match (fournis par mes-paris.js)
+function mxBetsX(x){ try{ if(x.k==='n') return typeof window.pzParisBasket==='function'?window.pzParisBasket(x):[]; return mxBets(x.id); }catch(e){ return []; } }
 function mxBets(id){ try{ return typeof window.pzParisMatch==='function'?window.pzParisMatch(id):[]; }catch(e){ return []; } }
 const MXB={won:['ok','gagné'],ok:['ok','ça passe'],live:['wt','ne passe pas pour l\'instant'],pre:['wt','en attente'],end:['wt','à vérifier'],lost:['ko','perdu'],nf:['wt','en attente'],rep:['wt','reporté']};
 function mxRichRow(x,mine,rk,go,fl,barHtml,lg,lastHtml){
@@ -3353,8 +3354,28 @@ function mxInfo(x){ const now=Date.now(), oc=mxOcc[x.id];
   if(/HALFTIME/.test(x.sn||'')){ const t0=liveMem['ht'+x.id]||now, left=Math.max(0,15-Math.floor((now-t0)/6e4)); return `<div class="mxc-in ht">Mi-temps · ${left?'reprise dans '+left+' min':'reprise imminente'}</div>`; }
   const fd=mxFeed[x.id]; if(fd&&fd.items&&fd.items.length){ const z=fd.items[0]; return `<div class="mxc-in fil"><b>LIVE</b><span>${esc(z.m)} ${esc(z.t)}</span></div>`; }
   const pu=mxPush(x); return pu?`<div class="mxc-in">${pu}</div>`:''; }
-function mxBetLines(x){ return mxBets(x.id).map(b=>{ const z=MXB[b.e]||['wt','en attente'];
-  return `<div class="mxc-bet ${z[0]}"><i></i><span class="t"><b>${esc(b.prono||'Pari')}</b>${b.odds?' · '+String(b.odds).replace('.',','):''}${b.combo?' · combiné':''}${b.need&&z[0]==='wt'?' · <b>'+esc(b.need)+'</b>':''}</span><b class="e">${z[1]}</b></div>`; }).join(''); }
+function mxBetBand(x){ const bets=mxBetsX(x);
+  if(!bets.length) return '<div class="mxc-bet no"><i></i><em>PARI</em><span class="t"><b>Pas de pari sur ce match</b></span></div>';
+  return bets.map(b=>{ const z=MXB[b.e]||['wt','en attente'], dr=String(z[0]==='wt'?(b.need||z[1]):(b.note||z[1])).replace(/(\d)\.(\d)/g,'$1,$2');
+    return `<div class="mxc-bet ${z[0]}"><i></i><em>PARI</em><span class="t"><b>${esc(b.prono||'Pari')}${b.odds?' · '+String(b.odds).replace('.',','):''}</b>${b.combo?' · combiné':''}</span><b class="e">${esc(dr)}</b></div>`; }).join(''); }
+const mxBetLines=mxBetBand;
+// carte basket (NBA) : même style que le foot, quarts-temps à la place de la barre des minutes
+const nbaShort=n=>{ n=String(n||''); const m=/^(New York|Los Angeles|San Antonio|Golden State|Oklahoma City|New Orleans) /.exec(n); return m?n.slice(m[0].length):n.includes(' ')?n.slice(n.indexOf(' ')+1):n; };
+function mxPillN(x){ return x.st==='pre'?`<span class="mxc-pl pre">${esc(parisT(x.d))}</span>`:x.st==='post'||x.done?'<span class="mxc-pl fin">Fin</span>':/HALFTIME/.test(x.sn||'')?'<span class="mxc-pl ht">MT</span>':`<span class="mxc-pl"><i></i>${esc(x.lab||'En cours')}</span>`; }
+function mxQBars(x){ const per=+x.per||0, ls=x.ls||{h:[],a:[]}, n=Math.max(4,per), names=Array.from({length:n},(_,i)=>i<4?'Q'+(i+1):'P'+(i-3));
+  const bars='<div class="mxq">'+names.map((q,i)=>`<div><i class="${i<per||x.st==='post'?'on':''}"></i><small>${q}</small></div>`).join('')+'</div>';
+  const det=names.map((q,i)=>ls.h[i]!=null&&(i<per||x.st==='post')?`${q} ${ls.h[i]}-${ls.a[i]}`:'').filter(Boolean).join(' · ');
+  const d=x.h.s-x.a.s, lead=d===0?'égalité':(d>0?x.h.id:x.a.id)+' +'+Math.abs(d);
+  return bars+`<div class="mxq-d"><span>${esc(det)}</span><b>${x.st==='pre'?'':lead}</b></div>`; }
+function mxBasketCard(x,go,fl){
+  const lo=s=>`<span class="lm-lg">${teamLogo(s.id,22)}</span>`, pre=x.st==='pre';
+  return `<div class="mxc mxbk${fl}"${go}>
+    <div class="mxc-hd"><span class="mxsb n">BASKET</span><span>NBA</span></div>
+    <div class="mxc-tp"><span class="mxc-tm">${lo(x.h)}<b>${esc(nbaShort(x.h.n))}</b></span><span class="mxc-sc"><b>${pre?'–':mxScoreHtml(x)}</b>${mxPillN(x)}</span><span class="mxc-tm r"><b>${esc(nbaShort(x.a.n))}</b>${lo(x.a)}</span></div>
+    ${pre?'':mxQBars(x)}${mxBetBand(x)}</div>`; }
+function mxBasketRow(x,go,fl){
+  const lo=s=>`<span class="lm-lg">${teamLogo(s.id,16)}</span>`, pre=x.st==='pre';
+  return `<div class="mxl-r${fl}"${go}><div class="mxl-m">${mxPillN(x)}</div><div class="mxl-t"><div>${lo(x.h)}<b>${esc(nbaShort(x.h.n))}</b></div><div>${lo(x.a)}<b>${esc(nbaShort(x.a.n))}</b></div></div><div class="mxl-s">${pre?'':`<b>${x.h.s}</b><b>${x.a.s}</b>`}</div><span></span>${mxBetBand(x)}</div>`; }
 function mxScorers(x,sd){ return (x.ev||[]).filter(e=>e.s===sd).map(e=>e.rc?`<i class="mxrc"></i> ${esc(e.p||'')}`:`${esc(e.p||'?')} ${esc(e.m)}${e.og?' (csc)':e.pg?' (pen.)':''}`).join(' · '); }
 function mxCompact(x,go,fl){
   const lo=s=>`<span class="lm-lg">${footLogo(s.l,22)||esc(String(s.n||'?').slice(0,2).toUpperCase())}</span>`, pre=x.st==='pre', oc=mxOcc[x.id], occ=oc&&Date.now()-oc.t<12000;
@@ -3362,16 +3383,17 @@ function mxCompact(x,go,fl){
   const st=!pre&&(ph!=null||S(x.h,'totalShots')!=null)?`<div class="mxc-st">${ph!=null?`<span>Poss. <b>${Math.round(+ph)}-${Math.round(+S(x.a,'possessionPct')||0)}</b></span>`:''}<span>Tirs <b>${S(x.h,'totalShots')??0} (${S(x.h,'shotsOnTarget')??0}) · ${S(x.a,'totalShots')??0} (${S(x.a,'shotsOnTarget')??0})</b></span><span>Corners <b>${S(x.h,'wonCorners')??0}-${S(x.a,'wonCorners')??0}</b></span></div>`:'';
   const sh=mxScorers(x,'h'), sa=mxScorers(x,'a');
   return `<div class="mxc${fl}${occ?' occ':''}" style="${tcStyle(x.h.c)}"${go}>
+    <div class="mxc-hd"><span class="mxsb f">FOOT</span><span>${esc(footLgName(x.lg))}</span></div>
     <div class="mxc-tp"><span class="mxc-tm">${lo(x.h)}<b>${esc(x.h.n)}</b></span><span class="mxc-sc"><b>${pre?'–':mxScoreHtml(x)}</b>${mxPill(x)}</span><span class="mxc-tm r"><b>${esc(x.a.n)}</b>${lo(x.a)}</span></div>
-    ${pre?'':liveBarHtml(x)}${sh||sa?`<div class="mxc-ev"><span>${sh?'⚽ '+sh:''}</span><span class="r">${sa?sa+' ⚽':''}</span></div>`:''}${st}${mxInfo(x)}${mxBetLines(x)}</div>`; }
+    ${pre?'':liveBarHtml(x)}${sh||sa?`<div class="mxc-ev"><span>${sh?'⚽ '+sh:''}</span><span class="r">${sa?sa+' ⚽':''}</span></div>`:''}${st}${mxInfo(x)}${mxBetBand(x)}</div>`; }
 function mxListRow(x,go,fl){
   const lo=s=>`<span class="lm-lg">${footLogo(s.l,16)||''}</span>`, pre=x.st==='pre', oc=mxOcc[x.id], occ=oc&&Date.now()-oc.t<12000;
-  const bets=mxBets(x.id), bz=bets.map(b=>(MXB[b.e]||['wt'])[0]), dot=!bets.length?'':bz.includes('ko')?'ko':bz.every(z=>z==='ok')?'ok':'wt';
+  const bets=mxBetsX(x), bz=bets.map(b=>(MXB[b.e]||['wt'])[0]), dot=!bets.length?'':bz.includes('ko')?'ko':bz.every(z=>z==='ok')?'ok':'wt';
   const info=mxInfo(x).replace(/<\/?div[^>]*>/g,'');
   return `<div class="mxl-r${fl}${occ?' occ':''}" style="${tcStyle(x.h.c)}"${go}>
     <div class="mxl-m">${mxPill(x)}</div>
     <div class="mxl-t"><div>${lo(x.h)}<b>${esc(x.h.n)}</b><small>${mxScorers(x,'h')}</small></div><div>${lo(x.a)}<b>${esc(x.a.n)}</b><small>${mxScorers(x,'a')}</small></div>${info?`<div class="mxl-i">${info}</div>`:''}</div>
-    <div class="mxl-s">${pre?'':`<b>${x.h.s}</b><b>${x.a.s}</b>`}</div><span class="mxl-d ${dot}"${dot?` title="${esc(bets.map(b=>b.prono).join(', '))}"`:''}></span></div>`; }
+    <div class="mxl-s">${pre?'':`<b>${x.h.s}</b><b>${x.a.s}</b>`}</div><span></span>${mxBetBand(x)}</div>`; }
 // bande « classement live » : clubs dont la place change si les scores restent ainsi
 function mxRankStrip(L){ const lgs=[...new Set(L.filter(x=>x.st==='in').map(x=>x.lg))]; let out='';
   for(const lg of lgs){ const rk=liveRank(lg); if(!rk) continue; const ch=[];
@@ -3380,32 +3402,67 @@ function mxRankStrip(L){ const lgs=[...new Set(L.filter(x=>x.st==='in').map(x=>x
     if(ch.length) out+=`<div class="mxrs"><b>Classement live · ${esc(footLgName(lg))}</b>${ch.slice(0,8).map(c=>`<span class="${c.r.nr<c.r.rank?'up':'dn'}">${esc(c.n)} ${ordFr(c.r.nr)} ${c.r.nr<c.r.rank?'▲':'▼'}${Math.abs(c.r.rank-c.r.nr)}</span>`).join('')}</div>`; }
   return out; }
 function mxItems(){ const today=todayDK();
-  return (liveData.items||[]).filter(x=>x.k==='f'&&(x.st==='in'||(Date.parse(x.d)&&parisDK(x.d)===today))); }
+  return (liveData.items||[]).filter(x=>(x.k==='f'||x.k==='n')&&(x.st==='in'||(Date.parse(x.d)&&parisDK(x.d)===today))); }
+// résumé des paris en direct : combien passent à l'instant T et le bénéfice si le score restait comme ça
+const mxSum={ben:null,chg:0,dir:''};
+function mxEur(v){ return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2).replace('.',',')+' €'; }
+function mxSumHtml(items,nr){
+  const seen=new Set(); let n=0, ok=0, stake=0, gain=0;
+  for(const x of items) for(const b of mxBetsX(x)){ if(b.combo||seen.has(b.id)) continue; seen.add(b.id); n++; stake+=+b.stake||0;
+    if(b.e==='ok'||b.e==='won'){ ok++; gain+=(+b.stake||0)*(+b.odds||0); } }
+  const tip='Pastille verte = le pari passe · orange = pas encore · gris = pas de pari. Hors combinés. Bénéfice = gains des paris qui passent − mises de tous les paris en direct.';
+  if(!n){ mxSum.ben=null; return `<span class="mut mxleg" title="${tip}" style="margin-left:auto;font-size:12px">Aucun pari en direct</span>`; }
+  const ben=Math.round((gain-stake)*100)/100, now=Date.now();
+  if(mxSum.ben!==null&&mxSum.ben!==ben){ mxSum.chg=now; mxSum.dir=ben>mxSum.ben?'up':'dn'; } mxSum.ben=ben;
+  const fl=now-mxSum.chg<2500?' '+mxSum.dir:'', cl=ben>0?'pos':ben<0?'neg':'';
+  return `<span class="mxsum${fl}" title="${tip}"><span class="ct ${ok===n?'pos':ok?'mid':'neg'}">✓ ${ok} pari${ok>1?'s':''} passe${ok>1?'nt':''} sur ${n}</span>${stake?`<span class="bn ${cl}">${nr?'':'bénéfice si ça reste ainsi : '}<b>${mxEur(ben)}</b></span>`:''}</span>`; }
+// écran vertical (maquette 18) : mini-classements live, tuile « mes paris », liste « plus tard aujourd'hui »
+function mxMiniRank(lg,L){ try{
+  const LG=foot.leagues[lg], rk=liveRank(lg); if(!LG||!rk) return '';
+  const live=new Set(); L.filter(x=>x.lg===lg&&x.st==='in').forEach(x=>{ live.add(String(x.h.id)); live.add(String(x.a.id)); });
+  const rows=LG.standings.map(r=>({...r,np:(rk[String(r.id)]||{np:r.pts}).np,nr:(rk[String(r.id)]||{nr:r.rank}).nr})).sort((a,b)=>a.nr-b.nr);
+  const keep=new Set(); rows.forEach((r,i)=>{ if(live.has(String(r.id))){ for(let k=i-1;k<=i+1;k++) if(k>=0&&k<rows.length) keep.add(k); } });
+  const idx=[...keep].sort((a,b)=>a-b).slice(0,9); if(!idx.length) return '';
+  return `<div class="mxvr"><div class="mxvr-h">CLASSEMENT LIVE · ${esc(footLgName(lg))}</div>${idx.map(i=>{ const r=rows[i], mv=r.rank-r.nr, hl=live.has(String(r.id));
+    return `<div class="mxvr-r${hl?' hl':''}"><span class="n">${r.nr}</span><span class="t">${esc(r.name)}</span><b>${r.np}</b><span class="a ${mv>0?'up':mv<0?'dn':''}">${mv>0?'▲'+mv:mv<0?'▼'+(-mv):'='}</span></div>`; }).join('')}</div>`; }catch(e){ return ''; } }
+function mxVertExtra(A,L){
+  const lgs=[...new Set(L.filter(x=>x.st==='in').map(x=>x.lg))], mini=lgs.map(lg=>mxMiniRank(lg,L)).filter(Boolean).join('');
+  const pre=A.filter(x=>x.st==='pre').sort((a,b)=>Date.parse(a.d)-Date.parse(b.d)).slice(0,14);
+  const hm=d=>new Date(d).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Paris'});
+  const later=pre.length?`<div class="mxvl-h">PLUS TARD AUJOURD'HUI</div><div class="mxvl">${pre.map(x=>{ const b=mxBetsX(x)[0]; return `<div class="mxvl-r"><b class="t">${hm(x.d)}</b><b>${esc(x.h.n)} – ${esc(x.a.n)}</b>${b?`<span class="w">${esc(b.prono)}</span>`:'<span></span>'}</div>`; }).join('')}</div>`:'';
+  return (mini?`<div class="mxvl-h">CLASSEMENT LIVE · SI ÇA RESTE AINSI</div><div class="mxvg">${mini}</div>`:'')+later; }
+function mxVertTile(items){
+  const seen=new Set(); let n=0, ok=0, stake=0, gain=0, first=null;
+  for(const x of items) for(const b of mxBetsX(x)){ if(b.combo||seen.has(b.id)) continue; seen.add(b.id); n++; stake+=+b.stake||0; if(!first) first=b;
+    if(b.e==='ok'||b.e==='won'){ ok++; gain+=(+b.stake||0)*(+b.odds||0); } }
+  if(!n) return ''; const ben=Math.round((gain-stake)*100)/100;
+  return `<div class="mxvt"><div class="h">MES PARIS EN DIRECT</div><div class="big">✓ ${ok} <small>passe${ok>1?'nt':''} sur ${n}</small></div><div>Bénéfice si ça reste ainsi : <b class="${ben>0?'pos':ben<0?'neg':''}">${mxEur(ben)}</b></div></div>`; }
 function mxLiveHtml(){
-  const L=mxItems(), now=Date.now(), F=ui.mxF||'live';
-  const mineF=x=>ffav.includes(x.h.id)||ffav.includes(x.a.id)||nfav.foot.includes(x.h.id)||nfav.foot.includes(x.a.id)||!!mpick[x.id];
-  const betF=x=>mxBets(x.id).length>0;
-  const sets={live:L.filter(x=>x.st==='in'),mine:L.filter(mineF),bets:L.filter(betF),all:L};
-  const nr=mxNarrow(), chip=(k,t)=>`<button class="${F===k?'':'sec'} fbtn" data-act="mxf" data-f="${k}">${nr?({live:'🔴 Direct',mine:'⭐ Clubs',bets:'🎯 Paris',all:'Tous'})[k]:t} · ${sets[k].length}</button>`;
-  const live=sets.live, goals=L.reduce((n,x)=>n+(x.st==='pre'?0:x.h.s+x.a.s),0), nil=live.filter(x=>!x.h.s&&!x.a.s).length;
-  let h=`<div class="row" style="gap:6px;margin:0 0 12px;flex-wrap:wrap;align-items:center">${chip('live','🔴 En direct')}${chip('mine','⭐ Mes clubs')}${chip('bets','🎯 Mes paris')}${chip('all','Tous aujourd\'hui')}<span class="mut" style="margin-left:auto;font-size:12px">${goals} but${goals>1?'s':''}${live.length?` · ${nil} match${nil>1?'s':''} encore à 0-0`:''}</span></div>`;
-  const rank=x=>{ const c=liveMem['f'+x.id]; return (c&&c.chg&&now-c.chg<90000)?0:x.st==='in'?1:x.st==='pre'?2:3; };
-  const M=[...sets[F]].sort((a,b)=>rank(a)-rank(b)||(rank(a)===0?liveMem['f'+b.id].chg-liveMem['f'+a.id].chg:Date.parse(a.d)-Date.parse(b.d)));
+  const A=mxItems(), L=A.filter(x=>x.k==='f'), B=A.filter(x=>x.k==='n'), now=Date.now(), F=ui.mxF||'live';
+  const mineF=x=>x.k==='n'?(fav.teams.includes(x.h.id)||fav.teams.includes(x.a.id)):(ffav.includes(x.h.id)||ffav.includes(x.a.id)||nfav.foot.includes(x.h.id)||nfav.foot.includes(x.a.id)||!!mpick[x.id]);
+  const betF=x=>mxBetsX(x).length>0;
+  const sets={live:A.filter(x=>x.st==='in'),foot:L,basket:B,mine:A.filter(mineF),bets:A.filter(betF),all:A};
+  const nr=mxNarrow(), chip=(k,t)=>`<button class="${F===k?'':'sec'} fbtn" data-act="mxf" data-f="${k}">${nr?({live:'🔴 Direct',foot:'⚽ Foot',basket:'🏀 Basket',mine:'⭐ Clubs',bets:'🎯 Paris',all:'Tous'})[k]:t} · ${sets[k].length}</button>`;
+  const live=sets.live, goals=L.reduce((n,x)=>n+(x.st==='pre'?0:x.h.s+x.a.s),0), nil=live.filter(x=>x.k==='f'&&!x.h.s&&!x.a.s).length;
+  let h=`<div class="row" style="gap:6px;margin:0 0 12px;flex-wrap:wrap;align-items:center">${chip('live','🔴 En direct')}${chip('foot','⚽ Foot')}${chip('basket','🏀 Basket')}${chip('mine','⭐ Mes clubs')}${chip('bets','🎯 Mes paris')}${chip('all','Tous aujourd\'hui')}${mxSumHtml(sets[F].filter(x=>x.st==='in'),nr)}</div>`;
+  const rank=x=>{ const c=liveMem[x.k+x.id]; return (c&&c.chg&&now-c.chg<90000)?0:x.st==='in'?1:x.st==='pre'?2:3; };
+  const M=[...sets[F]].sort((a,b)=>rank(a)-rank(b)||(rank(a)===0?liveMem[b.k+b.id].chg-liveMem[a.k+a.id].chg:Date.parse(a.d)-Date.parse(b.d)));
   if(!M.length) return h+`<div class="card"><p class="mut" style="margin:0">${F==='live'?(L.length?'Aucun match en cours pour l\'instant. Touche « Tous aujourd\'hui » pour voir les matchs à venir.':'Aucun match aujourd\'hui dans tes championnats.'):F==='mine'?'Aucun match de tes clubs (☆ / ⭐) ou de ta sélection aujourd\'hui.':F==='bets'?'Aucun pari en cours sur les matchs du jour.':'Aucun match aujourd\'hui.'}</p></div>`;
   const rkc={}, rkOf=l=>(l in rkc)?rkc[l]:(rkc[l]=liveRank(l));
   const mine=x=>ffav.includes(x.h.id)||ffav.includes(x.a.id);
-  const gof=x=>Object.values(foot.leagues).some(G=>G.matches[x.id])?` data-act="fmatch" data-id="${esc(x.id)}"`:'', flf=x=>(liveMem['f'+x.id]&&now-liveMem['f'+x.id].chg<30000)?' flash':'';
+  const gof=x=>x.k==='n'?` data-act="nlive" data-id="${esc(x.id)}"`:Object.values(foot.leagues).some(G=>G.matches[x.id])?` data-act="fmatch" data-id="${esc(x.id)}"`:'', flf=x=>(liveMem[x.k+x.id]&&now-liveMem[x.k+x.id].chg<30000)?' flash':'';
   if(mxNarrow()){   // écran étroit : une ligne par match, groupées par compétition
     const lgs=[...new Set(M.map(x=>x.lg))];
-    return h+lgs.map(lg=>`<div class="mxl-box"><div class="mxl-h"><b>${esc(footLgName(lg))}</b>${M.some(x=>mxBets(x.id).length)?'<span>point = ton pari</span>':''}</div>${M.filter(x=>x.lg===lg).map(x=>mxListRow(x,gof(x),flf(x))).join('')}</div>`).join('')+'<p class="mut" style="text-align:center;font-size:11.5px;margin:6px 0 0">Touche un match pour voir les stats, le fil du match et ton pari</p>';
+    return h+lgs.map(lg=>`<div class="mxl-box"><div class="mxl-h"><b>${lg==='nba'?'🏀 NBA':esc(footLgName(lg))}</b></div>${M.filter(x=>x.lg===lg).map(x=>x.k==='n'?mxBasketRow(x,gof(x),flf(x)):mxListRow(x,gof(x),flf(x))).join('')}</div>`).join('')+'<p class="mut" style="text-align:center;font-size:11.5px;margin:6px 0 0">Touche un match pour voir les stats, le fil du match et ton pari</p>';
   }
   const SEC=[[0,'⚡ Ça vient de bouger'],[1,'🔴 En cours'],[2,'⏰ À venir'],[3,'🏁 Terminés']];
-  return h+SEC.map(([r,t])=>{ const G=M.filter(x=>rank(x)===r); return G.length?`<div class="mxl">${t}</div><div class="mxgrid">${G.map(x=>mxCompact(x,gof(x),flf(x))).join('')}</div>`:''; }).join('')+mxRankStrip(L);
+  return h+SEC.map(([r,t])=>{ const G=M.filter(x=>rank(x)===r); return G.length?`<div class="mxl">${t}</div><div class="mxgrid">${G.map(x=>x.k==='n'?mxBasketCard(x,gof(x),flf(x)):mxCompact(x,gof(x),flf(x))).join('')}${r===1?mxVertTile(sets.live):''}</div>`:''; }).join('')+mxRankStrip(L)+`<div class="mxvx">${mxVertExtra(A,L)}</div>`;
 }
 let mxWasNarrow=null;
+let __wide=window.innerWidth>=1100; window.addEventListener('resize',()=>{ const w=window.innerWidth>=1100; if(w!==__wide){ __wide=w; if(ui.sport==='nba'){ try{ render(); }catch(e){} } } });
 window.addEventListener('resize',()=>{ const n=mxNarrow(); if(mxWasNarrow!==null&&n!==mxWasNarrow&&ui.sport==='foot'&&ui.ftab==='multi'){ try{ render(); }catch(e){} } mxWasNarrow=n; });
 function footLiveTab(){ mxWasNarrow=mxNarrow();
-  let h=footControls()+`<div class="card livecard mxtab"><div class="row between" style="gap:8px;flex-wrap:wrap;margin:0 0 10px"><h2 style="margin:0">${(liveData.items||[]).some(x=>x.k==='f'&&x.st==='in')?'<span class="livedot"></span>':''}Multiplex <span class="mut" style="font-size:12px;font-weight:400">· mis à jour en continu · <span class="link" data-act="liverefresh">actualiser</span></span></h2><div class="row mxset${mxNarrow()&&!ui.mxSet?' fold':''}" style="gap:6px;flex-wrap:wrap"><button class="sec mxgear" data-act="mxset" aria-label="Réglages du multiplex" aria-expanded="${!!ui.mxSet}">⚙️</button><button class="sec rb-btn" data-act="radio">${radio.on?'⏸ Couper RMC':'📻 RMC en direct'}</button><button class="sec" data-act="sndtoggle">${sndPref()==='0'?'🔇 Son de but : coupé':'🔊 Son de but'}</button><label class="mxfr"><input type="checkbox" data-act="mxfront" ${mxFrontPref()?'checked':''}> Match devant à chaque but</label></div></div><div id="mxLive">${mxLiveHtml()}</div></div>`;
+  let h=footControls()+`<div class="card livecard mxtab"><div class="row between" style="gap:8px;flex-wrap:wrap;margin:0 0 10px"><h2 style="margin:0">${(liveData.items||[]).some(x=>x.k==='f'&&x.st==='in')?'<span class="livedot"></span>':''}Multiplex <span class="mut" style="font-size:12px;font-weight:400">· mis à jour en continu · <span class="link" data-act="liverefresh">actualiser</span></span></h2><div class="row mxset${mxNarrow()&&!ui.mxSet?' fold':''}" style="gap:6px;flex-wrap:wrap"><button class="sec mxgear" data-act="mxset" aria-label="Réglages du multiplex" aria-expanded="${!!ui.mxSet}">⚙️</button><button class="sec rb-btn" data-act="radio">${radio.on?'⏸ Couper RMC':'📻 RMC en direct'}</button><button class="sec" data-act="sndtoggle">${sndPref()==='0'?'🔇 Son de but : coupé':'🔊 Son de but'}</button></div></div><div id="mxLive">${mxLiveHtml()}</div></div>`;
   // en dessous : classement live et bilan de la soirée (ceux de l'ancien multiplex)
   try{ const ms=multiSet('all'), tl=[...new Set(ms.filter(m=>m.st!=='pre').map(m=>m.lg))].filter(l=>foot.leagues[l]&&foot.leagues[l].standings.length);
     if(tl.length){ let cur=ui.fMultiT; if(!tl.includes(cur)) cur=tl[0]; let tb=multiTable(cur,ms.filter(m=>m.lg===cur));

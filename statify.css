@@ -771,7 +771,7 @@ tr.chiprow td{border-top:0!important;padding-top:0!important}tr.chiprow .gt-chip
 .mxsum .bn b{margin-left:4px}
 
 /* ===== Écran vertical (≈1080×1920) : barre d'icônes à gauche, cartes sur 2 colonnes (maquettes 18 et 19) ===== */
-@media (min-width:700px) and (max-width:1099px) and (orientation:portrait){
+@media (min-width:700px) and (max-width:1099px) and (max-aspect-ratio:11/10){
   body{padding-left:96px!important;box-sizing:border-box}
   nav#tabs{left:0!important;right:auto!important;top:0!important;bottom:0!important;width:96px;max-width:none!important;margin:0!important;display:flex!important;flex-direction:column!important;justify-content:flex-start;gap:6px;padding:18px 9px!important;border-radius:0!important;border:0!important;border-right:1px solid var(--line)!important;box-shadow:none!important}
   nav#tabs button{padding:11px 4px;font-size:11px;border-radius:14px;width:100%}
@@ -782,4 +782,20 @@ tr.chiprow td{border-top:0!important;padding-top:0!important}tr.chiprow .gt-chip
   .mxgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .mxgrid .mxc{padding:14px 16px;gap:9px}
   .mxgrid .mxc b,.mxgrid .mxc .mxt{font-size:16px}
+}
+
+/* Multiplex vertical : tuile paris, mini-classements, liste « plus tard » (masqués hors écran vertical) */
+.mxvx,.mxvt{display:none}
+@media (min-width:700px) and (max-width:1099px) and (max-aspect-ratio:11/10){
+  .mxvx{display:block}.mxrs{display:none}
+  .mxvt{display:flex;flex-direction:column;justify-content:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 20px}
+  .mxvt .h{font-size:12px;font-weight:800;letter-spacing:1px;color:var(--mut)}.mxvt .big{font-size:34px;font-weight:800}.mxvt .big small{font-size:17px;color:var(--mut);font-weight:600}
+  .mxvt .pos{color:var(--ok)}.mxvt .neg{color:var(--bad)}
+  .mxvl-h{font-size:12px;font-weight:800;letter-spacing:1px;color:var(--mut);margin:18px 0 8px}
+  .mxvg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .mxvr{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 10px}.mxvr-h{font-size:11.5px;font-weight:800;letter-spacing:.8px;color:var(--mut);padding:0 8px 8px}
+  .mxvr-r{display:grid;grid-template-columns:24px 1fr 30px 38px;gap:6px;padding:5px 8px;border-radius:7px;font-size:13px}.mxvr-r .n{color:var(--mut)}.mxvr-r.hl{background:color-mix(in srgb,var(--ok) 16%,transparent);font-weight:800}
+  .mxvr-r .a{font-weight:800;color:var(--mut)}.mxvr-r .a.up{color:var(--ok)}.mxvr-r .a.dn{color:var(--bad)}
+  .mxvl{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .mxvl-r{display:grid;grid-template-columns:70px 1fr auto;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px}.mxvl-r:last-child{border-bottom:0}.mxvl-r .t{color:var(--mut)}.mxvl-r .w{font-size:12.5px;background:var(--field,rgba(127,127,127,.1));border-radius:8px;padding:4px 10px;color:var(--mut)}
 }
