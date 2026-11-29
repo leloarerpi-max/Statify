@@ -744,3 +744,42 @@ tr.chiprow td{border-top:0!important;padding-top:0!important}tr.chiprow .gt-chip
 .mxl-r .lm-lg{width:18px;height:18px;box-shadow:0 1px 3px #0002;flex:none}
 .mxl-r .lm-lg img{width:14px;height:14px}
 @media(max-width:699px){.mxtab .fbtn{padding:6px 10px;font-size:12.5px;min-height:34px}}
+
+/* ---- Multiplex : bande PARI sous chaque match, en-tête de sport, cartes basket (maquette 14) ---- */
+.mxc-hd{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--mut);min-width:0}
+.mxc-hd>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mxsb{font-size:9.5px;font-weight:800;letter-spacing:.5px;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok);flex:none}
+.mxsb.n{background:color-mix(in srgb,#e07a1a 18%,transparent);color:#c0610f}
+.mxc .mxc-bet,.mxl-r .mxc-bet{border-radius:10px;padding:6px 10px;gap:8px;font-size:12.5px;background:color-mix(in srgb,#e0a010 16%,transparent)}
+.mxc-bet>em{font-style:normal;font-size:10px;font-weight:800;letter-spacing:.5px;color:var(--mut);flex:none}
+.mxc-bet .t b{font-weight:800}.mxc-bet .e{font-size:11.5px;font-weight:700}
+.mxc-bet.ok{background:color-mix(in srgb,var(--ok) 14%,transparent)}.mxc-bet.ko{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.mxc-bet.no{background:var(--field)}.mxc-bet.no>i{background:var(--mut)}.mxc-bet.no .t{color:var(--txt)}
+.mxl-r .mxc-bet{grid-column:1/-1;margin-top:2px}
+.mxq{display:flex;gap:4px;margin:2px 6px 0}.mxq>div{flex:1;min-width:0}.mxq i{display:block;height:5px;border-radius:3px;background:var(--line)}.mxq i.on{background:#e9c46a}
+.mxq small{display:block;text-align:center;font-size:9.5px;color:var(--mut);margin-top:2px}
+.mxq-d{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--mut)}.mxq-d b{white-space:nowrap;color:var(--txt)}
+.mxbk .lm-lg{width:26px;height:26px}
+
+/* Multiplex : résumé des paris en direct */
+.mxsum{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;padding:5px 11px;border-radius:999px;background:var(--card,rgba(127,127,127,.08));border:1px solid rgba(127,127,127,.2)}
+.mxsum .ct{font-weight:700}.mxsum .pos{color:#16a34a}.mxsum .neg{color:#dc2626}.mxsum .mid{color:#d97706}
+.mxsum .bn{color:var(--mut,#64748b)}.mxsum .bn b{font-size:13.5px}
+.mxsum.up{animation:mxsumU 1.4s ease-out}.mxsum.dn{animation:mxsumD 1.4s ease-out}
+@keyframes mxsumU{0%{background:rgba(22,163,74,.35)}100%{background:transparent}}
+@keyframes mxsumD{0%{background:rgba(220,38,38,.35)}100%{background:transparent}}
+.mxsum .bn b{margin-left:4px}
+
+/* ===== Écran vertical (≈1080×1920) : barre d'icônes à gauche, cartes sur 2 colonnes (maquettes 18 et 19) ===== */
+@media (min-width:700px) and (max-width:1099px) and (orientation:portrait){
+  body{padding-left:96px!important;box-sizing:border-box}
+  nav#tabs{left:0!important;right:auto!important;top:0!important;bottom:0!important;width:96px;max-width:none!important;margin:0!important;display:flex!important;flex-direction:column!important;justify-content:flex-start;gap:6px;padding:18px 9px!important;border-radius:0!important;border:0!important;border-right:1px solid var(--line)!important;box-shadow:none!important}
+  nav#tabs button{padding:11px 4px;font-size:11px;border-radius:14px;width:100%}
+  nav#tabs button i{font-size:25px}
+  nav#tabs .tabsheet{left:calc(100% + 8px);right:auto;bottom:16px;width:230px}
+  main{padding-bottom:30px!important}
+  #msg,#fmsg,#offPill{bottom:24px!important}
+  .mxgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .mxgrid .mxc{padding:14px 16px;gap:9px}
+  .mxgrid .mxc b,.mxgrid .mxc .mxt{font-size:16px}
+}
