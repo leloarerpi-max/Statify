@@ -332,11 +332,30 @@
     const k = (t, v, c, x) => `<div class="pz-kc${x ? ' ' + x : ''}"><span>${t}</span><b class="${c || ''}">${v}</b></div>`;
     return `<div class="pz-band">${k('Combinés · bilan', eur(D.netC), D.netC < 0 ? 'pz-neg' : 'pz-pos', 'pz-kmain')}${k('ROI', (D.miseC ? (100 * D.netC / D.miseC).toFixed(1).replace('.', ',') : '0,0') + ' %', D.netC < 0 ? 'pz-neg' : 'pz-pos')}${k('Solo', eur(D.netS), D.netS < 0 ? 'pz-neg' : 'pz-pos')}${k('Aujourd\'hui', eur(pj), stCls(pj))}${k('Si tout passe', eur(D.siTout), 'pz-pos')}${k('En attente', D.nbAttente)}${live ? k('En direct', '🔴 ' + live) : ''}</div>`;
   }
+  /* ---------- Maquette 16 : en-tête rangé, 4 chiffres, une seule ligne « en direct » ---------- */
+  function chiffres4(D) {
+    const auj = jour(); let pj = 0, nj = 0;
+    D.C.forEach(x => { if (x.regle && x.jour === auj) { nj++; pj += x.legs.every(l => l.b.status === 'Won') ? x.stake * (x.odds - 1) : -x.stake; } });
+    D.solos.forEach(s => { if (s.b.date === auj && stReg(s.b)) { nj++; pj += stGain(s.b); } });
+    const live = D.C.reduce((n, x) => n + x.legs.filter(l => l.m && l.m.st === 'in' && l.b.status === 'Pending').length, 0) + D.ouvertsS.filter(s => s.m && s.m.st === 'in').length;
+    const k = (t, v, c, sub, x) => `<div class="pz-kc${x ? ' ' + x : ''}"><span>${t}</span><b class="${c || ''}">${v}</b><small class="mut">${sub}</small></div>`;
+    return `<div class="pz-kcs pz-k4">${k('BILAN DU JOUR', eur(pj), pj < 0 ? 'pz-neg' : pj > 0 ? 'pz-pos' : '', nj + ' pari' + (nj > 1 ? 's' : '') + ' réglé' + (nj > 1 ? 's' : ''))}${k('SI TOUT PASSE', eur(D.siTout), 'pz-pos', 'cotes nettes −4,88 %')}${k('EN ATTENTE', D.nbAttente, '', 'paris à venir')}${k('EN DIRECT', (live ? '<span class="pz-ld"></span>' : '') + live, '', 'sur tes paris')}</div>`;
+  }
+  function bandeauDirect(D) {
+    const vus = new Set(), L = [];
+    const add = l => { if (!l.m || l.m.st !== 'in' || l.b.status === 'Won' || l.b.status === 'Lost' || vus.has(String(l.b.id))) return; vus.add(String(l.b.id)); L.push(l); };
+    D.C.forEach(x => x.legs.forEach(add)); D.ouvertsS.forEach(add);
+    if (!L.length) return '';
+    const col = e => e === 'ok' || e === 'won' ? 'var(--ok)' : e === 'lost' ? 'var(--bad)' : 'var(--warn,#e0951a)', lib = e => e === 'ok' || e === 'won' ? 'passe' : e === 'lost' ? 'perdu' : 'pas encore';
+    return `<div class="pz-lv"><b class="pz-lvh">● EN DIRECT</b><div class="pz-lvl">${L.map(l => `<span class="pz-lvc"><b class="pz-lvm">${esc(String(l.m.clk || l.m.det || '').replace(/\s+/g, ''))}</b><b>${esc(l.m.hn)} – ${esc(l.m.an)}</b><b>${l.m.hs}-${l.m.as}</b><i style="background:${col(l.e)}"></i><small class="mut">${esc(pAff(l.b))} · ${lib(l.e)}</small></span>`).join('')}</div><button class="sec pz-ib" data-pz="gomx">Multiplex →</button></div>`;
+  }
+  const enteteParis = () => `<div class="pz-hd"><h1>Mes paris</h1><span style="flex:1"></span><button class="sec pz-ib" data-pz="paste" title="Coller plusieurs paris d'un coup">📋 Coller</button><button class="pz-new" data-pz="new" title="Ajouter un pari"><span>＋</span> <i class="pz-lg">Nouveau </i>pari</button><button class="sec pz-ib pz-gear" data-pz="f" data-k="reglages" title="Réglages">⚙️</button></div>`;
   /* ---------- Décoration des écrans de Statify ---------- */
   function majGlobal() {
     const g = document.getElementById('pzGlobal'); if (!g) return;
     { const tp = document.getElementById('pzTop'); if (tp && window.innerWidth >= 1100) document.documentElement.style.setProperty('--pztop', (tp.offsetHeight + 8) + 'px'); }
     const on = (k, v) => { const b = g.querySelector('[data-pzg=' + k + ']'); if (b) b.classList.toggle('on', !!v); };
+    document.body.classList.toggle('pzv', !!window.__pzVue);
     const vue = !!window.__pzVue, ml = typeof ui !== 'undefined' && ui.sport === 'foot' && ui.ftab === 'multi';
     on('multi', !vue && ml); on('paris', vue && filtre !== 'analyse'); on('analyse', vue && filtre === 'analyse');
     const bad = (k, n, titre) => { const b = g.querySelector('[data-pzg=' + k + ']'); if (!b) return; let e = b.querySelector('.pz-badge'); if (!n) { if (e) e.remove(); return; } if (!e) { e = document.createElement('em'); e.className = 'pz-badge'; b.appendChild(e); } e.title = titre; if (e.textContent !== String(n)) e.textContent = n; };
@@ -1287,7 +1306,7 @@
   // Pages de l'ancien PronoTracker encore accessibles (matchs ATP / cotes, ancienne synchro)
   const FRAMES = { atp: ['🎾 ATP & cotes', 'prono.html?embed=1&sport=tennis'], sync: ['☁️ Synchro PronoTracker', 'prono.html?embed=1&page=reglages'] };
   const TABS = [['cours', 'En cours'], ['hist', 'Historique'], ['analyse', '🔍 Analyseur'], ['combos', '🔀 Combinés'], ['stats', '📊 Stats'], ['reglages', '⚙️ Réglages']];
-  const ongletsHtml = D => { const act = filtre === 'atp' ? 'tennis' : filtre === 'sync' ? 'reglages' : filtre; return TABS.filter(([k]) => !(k === 'analyse' && window.innerWidth >= 1100)).map(([k, l]) => `<button class="${act === k ? '' : 'sec'}" data-pz="f" data-k="${k}">${l}${k === 'cours' && D ? ' · ' + D.nbAttente : ''}</button>`).join(''); };
+  const ongletsHtml = D => { const act = filtre === 'atp' ? 'tennis' : filtre === 'sync' ? 'reglages' : filtre; return TABS.filter(([k]) => k !== 'reglages' && !(k === 'analyse' && window.innerWidth >= 1100)).map(([k, l]) => `<button class="${act === k ? '' : 'sec'}" data-pz="f" data-k="${k}">${l}${k === 'cours' && D ? ' · ' + D.nbAttente : ''}</button>`).join(''); };
   // raison pour laquelle les paris cochés ne peuvent pas faire un combiné ('' si c'est possible)
   function pourquoiPasManuel(legs) {
     if (legs.length < 2) return 'Coche au moins 2 paris simples pour faire un combiné.';
@@ -1416,17 +1435,18 @@
     const ban2 = (tf.n || tf.mixtes) ? `<div class="pz-ban"><span>🎾 ${tf.n ? tf.n + ' pari' + (tf.n > 1 ? 's' : '') + ' de tennis ' + (tf.n > 1 ? 'sont rangés' : 'est rangé') + ' dans le foot. ' : ''}${mx}</span>${tf.n ? '<button data-pz="totennis">Déplacer vers Tennis</button>' : ''}</div>` : '';
     const barre = filtre === 'cours' && !tousV ? barreCombine(D) : '';
     const chipsSp = parSport ? puces(mpSp, [['tous', '📋 Tableau'], ['football', '🃏 Cartes']], 'mpsp') : '';
-    const ligne = `<div class="row pz-tabs pz-tabrow">${ongletsHtml(D)}${(filtre === 'cours' || filtre === 'hist') && !tousV ? `<button class="sec pz-ib" data-pz="paste" title="Coller plusieurs paris d'un coup">📋 Coller</button><button class="pz-new" data-pz="new" title="Ajouter un pari"><span>＋</span> Nouveau pari${SP() === 'basketball' ? ' basket' : ''}</button>` : ''}</div>`;
+    const entete = parSport || filtre === 'reglages' ? enteteParis() : '';
+    const ligne = `<div class="row pz-tabs pz-tabrow">${ongletsHtml(D)}${parSport && (filtre === 'cours' || filtre === 'hist') ? `<span style="flex:1"></span>${chipsSp}` : ''}</div>`;
     let haut = '', corps = '';
     if (tousV) { const X = vueTous(filtre, D); haut = X.haut; corps = X.corps; }
-    else if (filtre === 'cours') { haut = bilan(D, true); corps = impactEtResume(D) + (autoInfo && SP() === 'football' ? `<div class="pz-ban" id="pz-autoinfo"><span>${esc(autoInfo)}</span>${autoInfo.startsWith('⏳') ? '<button data-pz="autonow">Combiner maintenant</button>' : ''}</div>` : '') + corpsCours(D); }
-    else if (filtre === 'hist') { haut = bilan(D, true); corps = corpsHist(D); }
+    else if (filtre === 'cours') { haut = chiffres4(D) + bandeauDirect(D); corps = impactEtResume(D) + (autoInfo && SP() === 'football' ? `<div class="pz-ban" id="pz-autoinfo"><span>${esc(autoInfo)}</span>${autoInfo.startsWith('⏳') ? '<button data-pz="autonow">Combiner maintenant</button>' : ''}</div>` : '') + corpsCours(D); }
+    else if (filtre === 'hist') { haut = chiffres4(D); corps = corpsHist(D); }
     else if (filtre === 'tennis') { haut = bilan(T, true); corps = vueTennisPage(T); }
     else if (filtre === 'analyse') corps = SP() === 'basketball' ? '' : vueAnalyse();
     else if (filtre === 'combos') corps = vueCombinesPage(D);
     else if (filtre === 'stats') corps = vueStatsPage();
     else corps = vueReglagesPage();
-    const html = `<div class="pz-view">${haut}${ligne}${chipsSp}${ban}${ban2}${corps}${barre}${barre ? '<div class="pz-sp"></div>' : ''}</div>`;
+    const html = `<div class="pz-view">${entete}${haut}${ligne}${ban}${ban2}${corps}${barre}${barre ? '<div class="pz-sp"></div>' : ''}</div>`;
     poser(v, html, window.__pzForce);
   }
 
@@ -2393,7 +2413,13 @@
   .pz-onw{background:color-mix(in srgb,var(--ok) 22%,transparent)!important;color:var(--ok)!important;border-color:var(--ok)!important}.pz-onl{background:color-mix(in srgb,var(--bad) 20%,transparent)!important;color:var(--bad)!important;border-color:var(--bad)!important}
   .pz-cf{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
   .pz-ck{display:flex;align-items:center;gap:8px;cursor:pointer}.pz-ck input{width:18px;height:18px;accent-color:#7c3aed}.pz-hint{text-transform:none;letter-spacing:0;font-weight:600}
-  .pz-new{margin-left:auto}.pz-auto{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);cursor:pointer}.pz-auto input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc)}
+  .pz-hd{display:flex;align-items:center;gap:10px;margin:0 0 12px}.pz-hd h1{margin:0;font-size:26px;font-weight:800}.pz-gear{font-size:17px;padding:9px 12px}
+  .pz-k4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 12px}.pz-k4 .pz-kc small{font-size:12px}.pz-ld{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--bad);margin-right:7px;vertical-align:middle}
+  .pz-lv{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:9px 14px;margin:0 0 12px}.pz-lvh{font-size:12.5px;color:var(--bad);white-space:nowrap}.pz-lvl{display:flex;gap:10px;flex:1;overflow-x:auto;scrollbar-width:none}.pz-lvl::-webkit-scrollbar{display:none}
+  .pz-lvc{display:flex;align-items:center;gap:8px;background:var(--field,rgba(127,127,127,.08));border-radius:12px;padding:7px 12px;white-space:nowrap;font-size:13px}.pz-lvc i{width:8px;height:8px;border-radius:50%}.pz-lvm{color:var(--bad);font-size:11.5px}
+  body.pzv #liveBox{display:none!important}
+  @media(max-width:700px){.pz-lg{display:none}.pz-hd h1{white-space:nowrap}.pz-k4{grid-template-columns:repeat(2,1fr)}.pz-hd h1{font-size:22px}.pz-lv{flex-wrap:wrap}.pz-lvl{flex-basis:100%;order:3}.pz-hd .pz-new span+*{}}
+  .pz-new{margin-left:0}.pz-auto{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);cursor:pointer}.pz-auto input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc)}
   .pz-ban{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;padding:10px 14px;border-radius:14px;background:color-mix(in srgb,var(--ok) 14%,transparent);font-weight:700;font-size:13.5px}
   .pz-why{flex-basis:100%;order:9;color:#b97f00;font-size:12.5px;font-weight:600}
   .pz-bar{position:fixed;left:12px;right:12px;bottom:84px;z-index:40;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;border-radius:16px;background:var(--card);border:2px solid #7c3aed;box-shadow:0 8px 30px rgba(0,0,0,.25)}
@@ -2451,6 +2477,7 @@
       else if (k === 'save') enregistrer(z.dataset.id);
       else if (k === 'del') supprimerPari(id);
       else if (k === 'purge') purgerBasketTennis();
+      else if (k === 'gomx') { const g = document.querySelector('#pzGlobal [data-pzg=multi]'); if (g) g.click(); }
       else if (k === 'tsort') { let t = {}; try { t = JSON.parse(localStorage.getItem('pz_tsort') || '{}') || {}; } catch (x) {} const kk = z.dataset.k; t = t.k !== kk ? { k: kk, d: 'asc' } : t.d === 'asc' ? { k: kk, d: 'desc' } : {}; try { localStorage.setItem('pz_tsort', JSON.stringify(t)); } catch (x) {} const v = document.getElementById('view'); if (v) v.__pzH = null; decorer(); }
       else if (k === 'twon') regler(id, 'Won', z.dataset.sp);
       else if (k === 'tlost') regler(id, 'Lost', z.dataset.sp);
