@@ -227,7 +227,7 @@
   }
   window.pzParisBasket = x => {
     try {
-      const L = (lire().basketball || []); if (!L.length || !x || !x.h || !x.a) return [];
+      const L = []; if (!L.length || !x || !x.h || !x.a) return [];   // paris basket supprimés de Statify
       const dj = jourDe(x.d), jours = [jourPlus(dj, -1), dj, jourPlus(dj, 1)], out = [];
       L.forEach(b => {
         if (!b.date || !jours.includes(b.date)) return;
@@ -369,7 +369,7 @@
   function decorer() {
     if (typeof ui === 'undefined') return;
     try { majLive(); } catch (e) {}
-    if (ui.sport !== 'foot') { try { lateral(ui.sport === 'tennis' ? null : donnees()); } catch (e) {} if (ui.sport === 'tennis') tennisParis(); return; }
+    if (ui.sport !== 'foot') { try { lateral(ui.sport === 'tennis' ? null : donnees()); } catch (e) {} return; }
     const D = donnees();
     lateral(D);
     try { surveiller(D); } catch (e) {}
@@ -404,8 +404,8 @@
   const refusSet = () => { try { return new Set(JSON.parse(lsGet(REFUS) || '[]').map(String)); } catch (e) { return new Set(); } };
   // sport choisi dans Mes paris (Tous / Foot / Basket / Tennis) ; 'tous' agit comme le foot pour les actions
   const MPSP = 'pronotracker_mp_sport';
-  let mpSp = (() => { const v = lsGet(MPSP); return ['tous', 'football', 'basketball', 'tennis'].includes(v) ? v : 'tous'; })();
-  const SP = () => window.__pzVue ? (mpSp === 'tous' ? 'football' : mpSp) : ((typeof ui !== 'undefined' && ui.sport === 'tennis') ? 'tennis' : 'football');
+  let mpSp = (() => { const v = lsGet(MPSP); return v === 'football' ? 'football' : 'tous'; })();   // tous = tableau, football = cartes
+  const SP = () => 'football';   // plus de paris basket ni tennis
   const BASKET_M = ['Vainqueur (prol. incl.)', 'Handicap', 'Total points', 'Total équipe', 'Mi-temps', 'Joueur', 'Autre'];
   const TENNIS_M = ['Vainqueur du match', 'Vainqueur du 1er set', 'Handicap jeux', 'Total jeux', 'Nombre de sets', 'Autre'];
   const marches = () => { if (SP() === 'tennis') return TENNIS_M.slice(); if (SP() === 'basketball') return BASKET_M.slice(); try { const s = JSON.parse(lsGet(MARCHES)); if (Array.isArray(s) && s.length) return s; } catch (e) {} return ['1N2', 'BTTS', 'Over/Under', 'Buteur', 'Mi-Temps', 'Autre']; };
@@ -587,6 +587,17 @@
     fermer();
     if (id) muter(S2 => { const b = S2[SP()].find(x => String(x.id) === String(id)); if (b) Object.assign(b, f); }, 'Pari modifié');
     else muter(S2 => { S2[SP()] = S2[SP()] || []; S2[SP()].unshift(Object.assign({ id: Date.now(), type: 'Single', status: 'Pending' }, f)); }, 'Pari ajouté');
+  }
+  function purgerBasketTennis() {
+    const S0 = lireN(), nb = (S0.basketball || []).length, nt = (S0.tennis || []).length + (S0.football || []).filter(estTennis).length;
+    if (!nb && !nt) { toast('Rien à supprimer : aucun pari de basket ni de tennis.'); return; }
+    if (!window.confirm('Supprimer ' + nb + ' pari(s) de basket et ' + nt + ' pari(s) de tennis (avec leurs combinés) ?\n\nUne sauvegarde sera téléchargée avant. Cette action est définitive.')) return;
+    try { const bl = new Blob([JSON.stringify(S0)], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = 'statify-sauvegarde-avant-nettoyage-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); } catch (e) {}
+    muter(S => {
+      (S.football || []).filter(estTennis).forEach(b => { retirerDuCombine(S, b); });
+      S.football = (S.football || []).filter(b => !estTennis(b)); S.basketball = []; S.tennis = [];
+      if (S.combos) { S.combos.basketball = []; S.combos.tennis = []; }
+    }, 'Basket et tennis supprimés (' + (nb + nt) + ' paris)');
   }
   function supprimerPari(id) {
     fermer();
@@ -1400,11 +1411,11 @@
     if (parSport && (mpSp === 'basketball' || mpSp === 'tennis')) D = donnees(mpSp);
     const auto = lsGet(AUTO) === '1', T = filtre === 'tennis' ? donnees('tennis') : D;
     const ban = (filtre === 'cours' || filtre === 'hist') && !tousV && D.aRegler.length && !auto ? `<div class="pz-ban"><span>✅ ${D.aRegler.length} pari${D.aRegler.length > 1 ? 's' : ''} peu${D.aRegler.length > 1 ? 'vent' : 't'} être réglé${D.aRegler.length > 1 ? 's' : ''} d'après les scores finaux.</span><button data-pz="regleall">Tout régler</button></div>` : '';
-    const tf = ['cours', 'hist', 'combos', 'stats'].includes(filtre) && SP() === 'football' ? tennisDansFoot() : { n: 0 };
+    const tf = { n: 0 };
     const mx = tf.mixtes ? tf.mixtes + ' combiné' + (tf.mixtes > 1 ? 's' : '') + ' mêlant foot et tennis ' + (tf.mixtes > 1 ? 'restent' : 'reste') + ' à vérifier à la main (défais-' + (tf.mixtes > 1 ? 'les' : 'le') + ' puis range chaque pari dans son sport).' : '';
     const ban2 = (tf.n || tf.mixtes) ? `<div class="pz-ban"><span>🎾 ${tf.n ? tf.n + ' pari' + (tf.n > 1 ? 's' : '') + ' de tennis ' + (tf.n > 1 ? 'sont rangés' : 'est rangé') + ' dans le foot. ' : ''}${mx}</span>${tf.n ? '<button data-pz="totennis">Déplacer vers Tennis</button>' : ''}</div>` : '';
     const barre = filtre === 'cours' && !tousV ? barreCombine(D) : '';
-    const chipsSp = parSport ? puces(mpSp, [['tous', '🌍 Tous'], ['football', '⚽ Foot'], ['basketball', '🏀 Basket'], ['tennis', '🎾 Tennis']], 'mpsp') : '';
+    const chipsSp = parSport ? puces(mpSp, [['tous', '📋 Tableau'], ['football', '🃏 Cartes']], 'mpsp') : '';
     const ligne = `<div class="row pz-tabs pz-tabrow">${ongletsHtml(D)}${(filtre === 'cours' || filtre === 'hist') && !tousV ? `<button class="sec pz-ib" data-pz="paste" title="Coller plusieurs paris d'un coup">📋 Coller</button><button class="pz-new" data-pz="new" title="Ajouter un pari"><span>＋</span> Nouveau pari${SP() === 'basketball' ? ' basket' : ''}</button>` : ''}</div>`;
     let haut = '', corps = '';
     if (tousV) { const X = vueTous(filtre, D); haut = X.haut; corps = X.corps; }
@@ -1421,7 +1432,7 @@
 
 
   /* ---------- Vue « Tous les sports » : foot, basket et tennis au même endroit (maquette 12) ---------- */
-  const SPORTS_T = [['football', '⚽', 'FOOT', 'Foot'], ['basketball', '🏀', 'BASKET', 'Basket'], ['tennis', '🎾', 'TENNIS', 'Tennis']];
+  const SPORTS_T = [['football', '⚽', 'FOOT', 'Foot']];
   const reglee = b => b.status === 'Won' || b.status === 'Lost';
   const heureFr = d => { const t = new Date(d); return isNaN(t) ? '' : t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }); };
   const dateCourte = d => { const t = new Date(d + 'T12:00:00'); return isNaN(t) ? String(d || '') : t.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }); };
@@ -1493,7 +1504,7 @@
       const bars = parSp30.map(x => `<div class="pz-rb"><span>${x.nom}</span><div><i class="pz-rb-${x.k}" style="width:${x.n ? Math.round(100 * x.g / x.n) : 0}%"></i></div><small>${x.g} / ${x.n}</small></div>`).join('');
       corps = `<div class="pz-tous2"><section class="pz-tbl">${tete}${L.length ? L.map(ligne).join('') : '<p class="mut" style="padding:14px">Aucun pari en cours.</p>'}</section>
         <aside class="pz-side"><div class="card"><h2>Combinés automatiques <span class="mut pz-hint">· par sport</span></h2>${cards || '<p class="mut">Aucun pari à combiner.</p>'}<p class="mut pz-hint">Un combiné ne mélange jamais deux sports. Foot : Ligue Europa, Conférence et Ligue 2 restent exclues.</p></div>
-        <div class="card"><h2>Réussite par sport <span class="mut pz-hint">· 30 jours</span></h2>${bars}</div></aside></div>`;
+        <div class="card"><h2>Réussite <span class="mut pz-hint">· 30 jours</span></h2>${bars}</div></aside></div>`;
     } else if (page === 'hist') {
       const L = trierPar(entrees.filter(x => reglee(x.it.b)).sort((a, b) => String(b.it.b.date || '').localeCompare(String(a.it.b.date || '')) || (b.it.b.id - a.it.b.id)));
       corps = `<section class="pz-tbl">${tete}${L.slice(0, 80).map(ligne).join('') || '<p class="mut" style="padding:14px">Aucun pari réglé.</p>'}${L.length > 80 ? `<p class="mut pz-hint" style="padding:8px 14px">${L.length - 80} paris plus anciens : ouvre un sport pour tout voir.</p>` : ''}</section>`;
@@ -1591,13 +1602,13 @@
   function stGenExclus() { try { const p = JSON.parse(lsGet('pronotracker_gen_pref') || 'null'); if (p && Array.isArray(p.exclus)) return new Set(p.exclus); } catch (e) {} return new Set(['Ligue 2', 'Ligue Europa', 'Ligue Conférence', 'Ligue Europa Q', 'Ligue Conférence Q']); }
 
   function vueStatsPage() {
-    const ssp = mpSp !== 'tous' ? mpSp : stSport, sp = ['tennis', 'basketball'].includes(ssp) ? ssp : 'football', S = lireN(), tous = S[sp] || [], foot = sp === 'football';
+    const sp = 'football', S = lireN(), tous = S[sp] || [], foot = sp === 'football';
     const lim = stPer ? new Date(Date.now() - stPer * 864e5).toISOString().slice(0, 10) : '';
     const perOk = b => !lim || (b.date || '') >= lim;
     const compOk = b => { if (!stComp.size) return true; const k = (b.comp || 'Non spécifié').trim(); return stMode === 'exclude' ? !stComp.has(k) : stComp.has(k); };
     const base = tous.filter(b => perOk(b) && compOk(b));                                   // alimente le Bilan, la courbe et les jours
     const kpi = base.filter(b => (!stMk || (b.market || 'Autre') === stMk) && (!stCo || stBr(+b.odds || 1) === stCo));
-    const sw = (mpSp === 'tous' ? puces(stSport, [['football', '⚽ Foot'], ['basketball', '🏀 Basket'], ['tennis', '🎾 Tennis']], 'stsp') : '') + puces(stPer, [[0, 'Tout'], [7, '7 jours'], [30, '30 jours']], 'stper');
+    const sw = puces(stPer, [[0, 'Tout'], [7, '7 jours'], [30, '30 jours']], 'stper');
 
     // combinés du sport (indépendants des filtres du Bilan, comme dans PronoTracker)
     const combos = ((S.combos || {})[sp] || []).map(c => {
@@ -2205,6 +2216,7 @@
       <div class="card"><h2>🛠️ Vérifications</h2><p class="mut" style="margin:0 0 10px">Rien n'est modifié sans ton accord.</p><div class="pz-fa" style="margin:0"><button class="sec" data-pz="overif">🔎 Vérifier mes résultats</button><button class="sec" data-pz="ovc">🏷️ Vérifier les championnats</button></div>
         <p class="mut" style="margin:12px 0 4px">Clé <b>football-data.org</b> (facultative) : sert de secours pour les matchs qu'ESPN ne trouve pas. Elle reste sur cet appareil.</p><div class="pz-fa" style="margin:0"><input id="pz-fd-key" class="pz-search" type="password" placeholder="Clé API football-data.org" value="${esc(fdCfg().key || '')}"><button class="sec" data-pz="fdsave">Enregistrer</button></div></div>
       <div class="card"><h2>🎯 Types de marché (foot)</h2><div class="pz-mks">${mk.map((m, i) => `<span class="pz-mk">${esc(m)}<button class="sec" data-pz="mkdel" data-i="${i}" title="Retirer">✕</button></span>`).join('')}</div><div class="pz-fa"><input id="pz-mkn" class="pz-search" placeholder="Nouveau marché (ex. Double Chance)"><button data-pz="mkadd">Ajouter</button></div></div>
+      <div class="card"><h2>🧹 Nettoyer</h2><p class="mut" style="margin:0 0 10px">Supprime d'un coup tous les paris et combinés de <b>basket</b> et de <b>tennis</b> (${(() => { const S = lireN(); return (S.basketball || []).length + ' basket · ' + ((S.tennis || []).length + (S.football || []).filter(estTennis).length) + ' tennis'; })()}). Une copie de sauvegarde est téléchargée avant.</p><div class="pz-fa" style="margin:0"><button class="sec pz-danger" data-pz="purge">🗑 Supprimer basket + tennis</button></div></div>
       <div class="card"><h2>💾 Données &amp; synchronisation</h2><div class="pz-fa" style="margin:0"><button class="sec" data-pz="oexp">📊 Exporter l'historique (Excel / CSV)</button><button class="sec" data-pz="ext" data-b="btnExport">⬇️ Sauvegarde complète</button><button class="sec" data-pz="ext" data-b="btnImport">⬆️ Importer</button><button class="sec" data-pz="ext" data-b="btnCloud">☁️ Cloud</button></div><p class="mut" style="margin:10px 0 0">Le Cloud de Statify synchronise maintenant aussi tes paris entre appareils (dernier envoi gagnant : envoie depuis l'appareil à jour, puis récupère sur l'autre).</p><button class="sec pz-ib" data-pz="f" data-k="sync" style="margin-top:8px">☁️ Ancienne synchro PronoTracker (Supabase / Firebase)</button></div></div>`;
   }
   const marchesFoot = () => { try { const s = JSON.parse(lsGet(MARCHES)); if (Array.isArray(s) && s.length) return s; } catch (e) {} return ['1N2', 'BTTS', 'Over/Under', 'Buteur', 'Mi-Temps', 'Autre']; };
@@ -2434,10 +2446,11 @@
       else if (k === 'f') { filtre = z.dataset.k; decorer(); }
       else if (k === 'mpsp') { mpSp = z.dataset.k; try { localStorage.setItem(MPSP, mpSp); } catch (x) {} sel.clear(); if (!['cours', 'hist', 'combos', 'stats'].includes(filtre)) filtre = 'cours'; const v = document.getElementById('view'); if (v) v.__pzH = null; decorer(); window.scrollTo(0, 0); }
       else if (k === 'new') { if (z.dataset.m) { formulaire({ match: z.dataset.m, comp: z.dataset.c, date: z.dataset.d }); } else formulaire(); }
-      else if (k === 'edit') { if (z.dataset.sp && z.dataset.sp !== mpSp) { mpSp = z.dataset.sp; try { localStorage.setItem(MPSP, mpSp); } catch (x) {} } formulaire({ id }); }
+      else if (k === 'edit') { formulaire({ id }); }
       else if (k === 'cancel') fermer();
       else if (k === 'save') enregistrer(z.dataset.id);
       else if (k === 'del') supprimerPari(id);
+      else if (k === 'purge') purgerBasketTennis();
       else if (k === 'tsort') { let t = {}; try { t = JSON.parse(localStorage.getItem('pz_tsort') || '{}') || {}; } catch (x) {} const kk = z.dataset.k; t = t.k !== kk ? { k: kk, d: 'asc' } : t.d === 'asc' ? { k: kk, d: 'desc' } : {}; try { localStorage.setItem('pz_tsort', JSON.stringify(t)); } catch (x) {} const v = document.getElementById('view'); if (v) v.__pzH = null; decorer(); }
       else if (k === 'twon') regler(id, 'Won', z.dataset.sp);
       else if (k === 'tlost') regler(id, 'Lost', z.dataset.sp);
