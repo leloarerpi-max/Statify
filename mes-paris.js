@@ -1427,6 +1427,7 @@
     window.__pzFrame = false;
     // sport affiché : Tous / Foot / Basket / Tennis (les pages Analyseur et Réglages ne dépendent pas du sport)
     const parSport = ['cours', 'hist', 'combos', 'stats'].includes(filtre), tousV = parSport && mpSp === 'tous';
+    if (tousV && filtre === 'hist') { mpSt = 'termines'; filtre = 'cours'; } else if (tousV && filtre === 'combos') { mpSt = 'combos'; filtre = 'cours'; }
     if (parSport && (mpSp === 'basketball' || mpSp === 'tennis')) D = donnees(mpSp);
     const auto = lsGet(AUTO) === '1', T = filtre === 'tennis' ? donnees('tennis') : D;
     const ban = (filtre === 'cours' || filtre === 'hist') && !tousV && D.aRegler.length && !auto ? `<div class="pz-ban"><span>✅ ${D.aRegler.length} pari${D.aRegler.length > 1 ? 's' : ''} peu${D.aRegler.length > 1 ? 'vent' : 't'} être réglé${D.aRegler.length > 1 ? 's' : ''} d'après les scores finaux.</span><button data-pz="regleall">Tout régler</button></div>` : '';
@@ -1436,9 +1437,9 @@
     const barre = filtre === 'cours' && !tousV ? barreCombine(D) : '';
     const chipsSp = parSport ? puces(mpSp, [['tous', '📋 Tableau'], ['football', '🃏 Cartes']], 'mpsp') : '';
     const entete = parSport || filtre === 'reglages' ? enteteParis() : '';
-    const ligne = `<div class="row pz-tabs pz-tabrow">${ongletsHtml(D)}${parSport && (filtre === 'cours' || filtre === 'hist') ? `<span style="flex:1"></span>${chipsSp}` : ''}</div>`;
+    let ligne = `<div class="row pz-tabs pz-tabrow">${ongletsHtml(D)}${parSport && (filtre === 'cours' || filtre === 'hist') ? `<span style="flex:1"></span>${chipsSp}` : ''}</div>`;
     let haut = '', corps = '';
-    if (tousV) { const X = vueTous(filtre, D); haut = X.haut; corps = X.corps; }
+    if (tousV) { const X = vueTous(filtre, D); haut = X.haut; corps = X.corps; if (X.tabs) ligne = X.tabs(chipsSp); }
     else if (filtre === 'cours') { haut = chiffres4(D); corps = impactEtResume(D) + (autoInfo && SP() === 'football' ? `<div class="pz-ban" id="pz-autoinfo"><span>${esc(autoInfo)}</span>${autoInfo.startsWith('⏳') ? '<button data-pz="autonow">Combiner maintenant</button>' : ''}</div>` : '') + corpsCours(D); }
     else if (filtre === 'hist') { haut = chiffres4(D); corps = corpsHist(D); }
     else if (filtre === 'tennis') { haut = bilan(T, true); corps = vueTennisPage(T); }
@@ -1470,6 +1471,7 @@
     let best = 0; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const c = L[i].odds * L[j].odds; if (c <= 3 && c > best) best = c; }
     return 'Aucun combiné possible : il faut deux paris dont la cote ensemble fait entre 2,00 et 3,00' + (best ? ' (meilleure paire : ' + cote(Math.round(best * 100) / 100) + ')' : '') + '.';
   }
+  let mpSt = 'avenir', mpQ = '', mpTy = 'tous', mpPer = 7, mpRes = 'tous';
   function vueTous(page, Df) {
     const Ds = SPORTS_T.map(([k, emo, lab, nom]) => ({ k, emo, lab, nom, D: k === 'football' && Df ? Df : donnees(k) }));
     const T = Ds.map(x => Object.assign({ x }, statsSport(x.D)));
@@ -1502,7 +1504,7 @@
       const titre = m && (live || fini) && m.hs != null && m.as != null ? `${esc(m.hn)} ${+m.hs || 0} – ${+m.as || 0} ${esc(m.an)}` : esc(String(b.match || '').replace(/\s+vs\.?\s+/i, ' – '));
       let need = ''; if (k === 'football' && m && e === 'live') { try { const n = besoin(b, m); if (n) need = ` <span class="pz-ned">· ${esc(n)}</span>`; } catch (er) {} }
       const [pc, pt] = PILL[e] || PILL.pre;
-      return `<div class="pz-tr" data-pz="mpsp" data-k="${k}" title="Ouvrir ${esc(lab.toLowerCase())}"><span>${badge(k, emo, lab)}</span><span class="mut pz-trd">${heure}</span><b class="pz-trm">${titre}</b><span class="pz-trp">${esc(pAff(b))}${need}</span><b class="pz-tro">${cote(b.odds)}</b><span class="mut pz-trs">${(+b.stake || 0).toString().replace('.', ',')} €</span><span class="pz-etc"><i class="pz-pl pz-pl-${pc}">${pt}</i></span><span class="pz-gp2"><button type="button" class="pz-gw${b.status === 'Won' ? ' on' : ''}" data-pz="twon" data-sp="${k}" data-id="${esc(b.id)}" title="Marquer gagné">G</button><button type="button" class="pz-gx${b.status === 'Lost' ? ' on' : ''}" data-pz="tlost" data-sp="${k}" data-id="${esc(b.id)}" title="Marquer perdu">P</button><button type="button" class="pz-ed" data-pz="edit" data-sp="${k}" data-id="${esc(b.id)}" title="Modifier ou supprimer ce pari">✎</button></span><span class="pz-trt">${cb ? `<i class="pz-cbt">Combiné ${cb}</i>` : '<small class="mut">simple</small>'}</span></div>`;
+      return `<div class="pz-tr pz-rl pz-rl-${e}" data-pz="mpsp" data-k="${k}" title="Ouvrir ${esc(lab.toLowerCase())}"><span>${badge(k, emo, lab)}</span><span class="mut pz-trd">${heure}</span><b class="pz-trm">${titre}</b><span class="pz-trp">${esc(pAff(b))}${need}</span><b class="pz-tro">${cote(b.odds)}</b><span class="mut pz-trs">${(+b.stake || 0).toString().replace('.', ',')} €</span><span class="pz-etc"><i class="pz-pl pz-pl-${pc}">${pt}</i></span><span class="pz-gp2"><button type="button" class="pz-gw${b.status === 'Won' ? ' on' : ''}" data-pz="twon" data-sp="${k}" data-id="${esc(b.id)}" title="Marquer gagné">G</button><button type="button" class="pz-gx${b.status === 'Lost' ? ' on' : ''}" data-pz="tlost" data-sp="${k}" data-id="${esc(b.id)}" title="Marquer perdu">P</button><button type="button" class="pz-ed" data-pz="edit" data-sp="${k}" data-id="${esc(b.id)}" title="Modifier ou supprimer ce pari">✎</button></span><span class="pz-trt">${cb ? `<i class="pz-cbt">Combiné ${cb}</i>` : '<small class="mut">simple</small>'}</span></div>`;
     };
     // tri : clic sur un titre de colonne (1er clic ↑, 2e ↓, 3e retour à l'ordre normal) — mémorisé
     const COLS = [['sport', 'SPORT'], ['heure', 'HEURE / ÉTAT'], ['match', 'MATCH'], ['pari', 'PARI'], ['cote', 'COTE'], ['mise', 'MISE'], ['etat', 'ÉTAT'], [null, 'G / P'], ['type', 'TYPE']];
@@ -1511,9 +1513,45 @@
     const trierPar = L => { if (!ts.k) return L; const d = ts.d === 'desc' ? -1 : 1; return L.slice().sort((a, b) => { const u = cle(a, ts.k), v = cle(b, ts.k); return (typeof u === 'number' ? u - v : String(u).localeCompare(String(v), 'fr')) * d; }); };
     const tete = '<div class="pz-tr pz-trh">' + COLS.map(([k, l]) => k ? `<span class="pz-th" data-pz="tsort" data-k="${k}" title="Trier par ${l.toLowerCase()}">${l}${ts.k === k ? (ts.d === 'desc' ? ' ▼' : ' ▲') : ''}</span>` : `<span>${l}</span>`).join('') + '</div>';
     const tri = (a, b) => ((b.it.m && b.it.m.st === 'in') - (a.it.m && a.it.m.st === 'in')) || String((a.it.m && a.it.m.d) || a.it.b.date || '').localeCompare(String((b.it.m && b.it.m.d) || b.it.b.date || ''));
-    let corps = '';
+    let corps = '', X_tabs = null;
     if (page === 'cours') {
-      const L = trierPar(entrees.filter(x => !reglee(x.it.b) || x.it.b.date === auj).sort((a, b) => (reglee(a.it.b) - reglee(b.it.b)) || tri(a, b)));
+      const solosE = entrees.filter(x => !x.cb);
+      const parisT = x => new Date(x).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
+      const tOf = (b, m) => (m && m.d && Date.parse(m.d)) || Date.parse((b.date || '') + 'T12:00:00') || 0;
+      const clsS = x => { const b = x.it.b, m = x.it.m; return reglee(b) ? 'termines' : (m && m.st === 'in') ? 'direct' : (m && (m.done || m.st === 'post')) ? 'termines' : 'avenir'; };
+      const clsC = x => x.regle ? 'termines' : x.legs.some(l => l.m && l.m.st === 'in') ? 'direct' : x.legs.every(l => reglee(l.b) || (l.m && (l.m.done || l.m.st === 'post'))) ? 'termines' : 'avenir';
+      const items = [];
+      solosE.forEach(x => { const t = tOf(x.it.b, x.it.m); items.push({ kind: 's', x, cls: clsS(x), t, day: t ? parisT(t) : (x.it.b.date || ''), stake: +x.it.b.stake || 0, odds: +x.it.b.odds || 1, res: x.it.b.status === 'Won' ? 'won' : x.it.b.status === 'Lost' ? 'lost' : '', txt: (String(x.it.b.match || '') + ' ' + pAff(x.it.b)).toLowerCase() }); });
+      Ds.forEach(({ D }) => D.C.forEach(x => { const t = Math.min.apply(null, x.legs.map(l => tOf(l.b, l.m)).filter(Boolean).concat([9e15])); const tt = t === 9e15 ? 0 : t; const won = x.regle && x.legs.every(l => l.b.status === 'Won'); items.push({ kind: 'c', x, cls: clsC(x), t: tt, day: tt ? parisT(tt) : (x.jour || ''), stake: +x.stake || 0, odds: +x.odds || 1, res: x.regle ? (won ? 'won' : 'lost') : '', txt: x.legs.map(l => String(l.b.match || '') + ' ' + pAff(l.b)).join(' ').toLowerCase() }); }));
+      const lim = mpPer ? parisT(Date.now() - mpPer * 864e5) : '';
+      const profit = i => i.res === 'won' ? i.stake * (i.odds - 1) : i.res === 'lost' ? -i.stake : 0;
+      const q = mpQ.trim().toLowerCase();
+      const fil = i => (mpTy === 'tous' || (mpTy === 'solos') === (i.kind === 's')) && (!q || i.txt.includes(q));
+      const eurs = n => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n).toFixed(2).replace('.', ',') + ' €';
+      const A = items.filter(i => i.cls === 'avenir'), Lv = items.filter(i => i.cls === 'direct'), Tm = items.filter(i => i.cls === 'termines' && (!lim || i.day >= lim)), Cb = items.filter(i => i.kind === 'c');
+      const gW = Tm.filter(i => i.res === 'won').length, gL = Tm.filter(i => i.res === 'lost').length, netT = Tm.reduce((t, i) => t + profit(i), 0);
+      const miseA = A.reduce((t, i) => t + i.stake, 0), gainA = A.reduce((t, i) => t + i.stake * (i.odds - 1), 0);
+      const sc = (key, col, lab, n, sub) => `<div role="button" tabindex="0" class="pz-stc${mpSt === key ? ' on' : ''}" style="--c:${col}" data-pz="mpst" data-k="${key}"><span class="pz-stl"><i></i>${lab}</span><b>${n}</b><small>${sub}</small></div>`;
+      const liveNm = Lv[0] ? (Lv[0].kind === 's' ? esc(String(Lv[0].x.it.b.match || '').replace(/\s+vs\.?\s+/i, ' – ')) : 'Combiné') : 'aucun match en cours';
+      const fx = (g, k, l) => `<div role="button" tabindex="0" class="pz-ch${(g === 'ty' ? mpTy : g === 'per' ? mpPer : mpRes) === k ? ' on' : ''}" data-pz="mpf" data-g="${g}" data-k="${k}">${l}</div>`;
+      const filtrRow = `<div class="pz-fr"><input id="pz-q" class="pz-search" type="search" placeholder="🔍 Chercher une équipe, un pari…" value="${esc(mpQ)}" autocomplete="off">${fx('ty', 'tous', 'Tous')}${fx('ty', 'solos', 'Solos')}${fx('ty', 'combos', 'Combinés')}<span style="flex:1"></span>${mpSt === 'termines' ? fx('per', 1, '24 h') + fx('per', 7, '7 jours') + fx('per', 30, '30 jours') + fx('per', 0, 'Tout') : ''}<div role="button" tabindex="0" class="pz-ch" data-pz="f" data-k="stats">📊 Stats</div>${window.innerWidth < 1100 ? '<div role="button" tabindex="0" class="pz-ch" data-pz="f" data-k="analyse">🔍 Analyseur</div>' : ''}</div>`;
+      X_tabs = chips => `<div class="pz-stcs">${sc('avenir', '#2f6fd6', 'À VENIR', A.length, 'mise ' + miseA.toFixed(0) + ' € · gain possible ' + gainA.toFixed(2).replace('.', ',') + ' €')}${sc('direct', '#d93a2c', 'EN DIRECT', Lv.length, liveNm)}${sc('termines', '#1f9d44', 'TERMINÉS', Tm.length, '<b class="pz-pos">' + gW + ' gagné' + (gW > 1 ? 's' : '') + '</b> · <b class="pz-neg">' + gL + ' perdu' + (gL > 1 ? 's' : '') + '</b> · ' + eurs(netT))}${sc('combos', '#7a4fd3', 'COMBINÉS', Cb.length, Cb.filter(i => i.cls !== 'termines').length + ' en cours · ' + Cb.filter(i => i.cls === 'termines').length + ' terminés')}</div>${filtrRow}`;
+      let pool = mpSt === 'avenir' ? A : mpSt === 'direct' ? Lv : mpSt === 'termines' ? Tm.filter(i => mpRes === 'tous' || i.res === mpRes) : Cb;
+      pool = pool.filter(fil);
+      const termineMode = mpSt === 'termines' || (mpSt === 'combos');
+      pool = pool.slice().sort((a, b) => (termineMode ? b.t - a.t : a.t - b.t) || 0);
+      const todayK = parisT(Date.now()), tomK = parisT(Date.now() + 864e5), yesK = parisT(Date.now() - 864e5);
+      const dayLab = d => d === todayK ? 'AUJOURD\'HUI' : d === tomK ? 'DEMAIN' : d === yesK ? 'HIER' : (() => { const t = new Date(d + 'T12:00:00'); return isNaN(t) ? d : t.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase(); })();
+      const comboBlock = i => { const x = i.x; let e = 'pre', t = ''; try { [e, t] = etatCombo(x); } catch (er) {} const [pc, pt] = PILL[i.res || e] || PILL.pre; const L = lettre.get(String(x.c.id)) || '';
+        return `<div class="pz-cbk pz-rl pz-rl-cb"><div class="pz-cbh"><b>🔀 Combiné ${L}</b><span class="mut">${x.legs.length} paris</span><span style="flex:1"></span><b class="pz-tro">${cote(x.odds)}</b><span class="mut">${(+x.stake || 0).toString().replace('.', ',')} €</span><i class="pz-pl pz-pl-${pc}">${pt}</i></div>${x.legs.map(l => { const lb = l.b, le = lb.status === 'Won' ? 'won' : lb.status === 'Lost' ? 'lost' : (l.e || 'pre'); const [lc, lt] = PILL[le] || PILL.pre; return `<div class="pz-cbl"><span>${esc(String(lb.match || '').replace(/\s+vs\.?\s+/i, ' – '))}</span><span class="mut">${esc(pAff(lb))}</span><i class="pz-pl pz-pl-${lc}">${lt}</i></div>`; }).join('')}${t ? `<div class="pz-cbl mut">${esc(t)}</div>` : ''}</div>`; };
+      const rowOf = i => i.kind === 's' ? ligne(i.x) : comboBlock(i);
+      let L;
+      if (ts.k && mpSt !== 'combos') { const flat = trierPar(pool.filter(i => i.kind === 's').map(i => i.x)); L = (flat.length || pool.length ? flat.map(ligne).join('') + pool.filter(i => i.kind === 'c').map(comboBlock).join('') : ''); }
+      else {
+        const gr = []; pool.forEach(i => { const g = gr.length && gr[gr.length - 1].d === i.day ? gr[gr.length - 1] : (gr.push({ d: i.day, L: [] }), gr[gr.length - 1]); g.L.push(i); });
+        L = gr.map(g => { const m = g.L.reduce((t, i) => t + i.stake, 0), n = g.L.reduce((t, i) => t + profit(i), 0); return `<div class="pz-dh"><b>${esc(dayLab(g.d))}</b><span class="mut">${g.L.length} pari${g.L.length > 1 ? 's' : ''} · mise ${m.toFixed(0)} €${g.L.some(i => i.res) ? ' · bilan <b class="' + (n < 0 ? 'pz-neg' : 'pz-pos') + '">' + eurs(n) + '</b>' : ''}</span></div>${g.L.map(rowOf).join('')}`; }).join('');
+      }
+      const vide = { avenir: 'Aucun pari à venir.', direct: 'Aucun pari en direct pour le moment.', termines: 'Aucun pari terminé sur cette période.', combos: 'Aucun combiné.' }[mpSt];
       // colonne de droite : combinés par sport + réussite 30 jours
       const cards = Ds.map(({ k, emo, lab, nom, D }) => {
         const ouv = D.C.filter(x => !x.regle);
@@ -1522,7 +1560,7 @@
         return nb ? `<div class="pz-ac pz-ac-no"><b>${nom} · pas de combiné</b> ${badge(k, emo, lab)}<br>${esc(why || 'Aucun combiné à créer pour l\'instant.')}</div>` : '';
       }).join('');
       const bars = parSp30.map(x => `<div class="pz-rb"><span>${x.nom}</span><div><i class="pz-rb-${x.k}" style="width:${x.n ? Math.round(100 * x.g / x.n) : 0}%"></i></div><small>${x.g} / ${x.n}</small></div>`).join('');
-      corps = `<div class="pz-tous2"><section class="pz-tbl">${tete}${L.length ? L.map(ligne).join('') : '<p class="mut" style="padding:14px">Aucun pari en cours.</p>'}</section>
+      corps = `<div class="pz-tous2"><section class="pz-tbl">${tete}${L || `<p class="mut" style="padding:14px">${vide}</p>`}</section>
         <aside class="pz-side"><div class="card"><h2>Combinés automatiques <span class="mut pz-hint">· par sport</span></h2>${cards || '<p class="mut">Aucun pari à combiner.</p>'}<p class="mut pz-hint">Un combiné ne mélange jamais deux sports. Foot : Ligue Europa, Conférence et Ligue 2 restent exclues.</p></div>
         <div class="card"><h2>Réussite <span class="mut pz-hint">· 30 jours</span></h2>${bars}</div></aside></div>`;
     } else if (page === 'hist') {
@@ -1534,7 +1572,7 @@
     } else {
       corps = `<div class="card pz-card-tous"><h2>Combinés par sport</h2>${Ds.map(({ k, emo, lab, D }) => `<div class="pz-tr pz-trc" data-pz="mpsp" data-k="${k}"><span>${badge(k, emo, lab)}</span><b>${D.C.filter(x => !x.regle).length} combiné(s) en cours</b><span class="mut">${D.C.filter(x => x.regle).length} réglé(s)</span></div>`).join('')}<p class="mut pz-hint" style="margin-top:8px">Un combiné ne mélange jamais deux sports. Choisis un sport pour voir, créer ou défaire ses combinés.</p></div>`;
     }
-    return { haut, corps };
+    return { haut: page === 'cours' ? '' : haut, corps, tabs: X_tabs };
   }
 
   /* ---------- Pages natives : Combinés, Stats, Tennis, Réglages ---------- */
@@ -2389,6 +2427,12 @@
   }
   @media (max-width:700px){.pz-big{grid-template-columns:1fr 1fr}.pz-big .pz-sit{grid-column:1/-1;flex-direction:row!important;align-items:center;justify-content:space-between}.pz-big .pz-k b{font-size:17px}.pz-big .pz-main b{font-size:32px}.pz-big .pz-k{padding:9px 10px}.pz-big .pz-k span{font-size:9.5px}.pz-big .pz-main{grid-column:1/-1}.pz-note{display:none}.pz-grid{grid-template-columns:1fr}}`;
   const st = document.createElement('style'); st.textContent = css + `
+  .pz-stcs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:2px 0 12px}.pz-stc{box-sizing:border-box;cursor:pointer;background:var(--card);border:2px solid transparent;border-radius:16px;padding:12px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}.pz-stc.on{border-color:var(--c);box-shadow:0 6px 18px color-mix(in srgb,var(--c) 22%,transparent)}.pz-stl{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--c)}.pz-stl i{width:10px;height:10px;border-radius:50%;background:var(--c)}.pz-stc>b{font-size:28px;font-weight:800;line-height:1.1}.pz-stc small{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pz-fr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}.pz-fr .pz-search{flex:0 1 280px;min-width:180px}.pz-ch{white-space:nowrap;font:inherit;font-size:13px;font-weight:700;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--mut);cursor:pointer}.pz-ch.on{background:var(--txt,#0a192c);color:var(--card,#fff);border-color:transparent}
+  .pz-dh{display:flex;align-items:baseline;gap:10px;padding:12px 14px 6px;font-size:13px;letter-spacing:.06em}.pz-dh span{font-size:12.5px;letter-spacing:0}
+  .pz-rl{box-shadow:inset 5px 0 0 var(--rl,#2f6fd6)}.pz-rl-pre,.pz-rl-nf{--rl:#2f6fd6}.pz-rl-live{--rl:#d93a2c}.pz-rl-won,.pz-rl-ok{--rl:#1f9d44}.pz-rl-lost{--rl:#b3261e}.pz-rl-end,.pz-rl-rep{--rl:#e08a00}.pz-rl-cb{--rl:#7a4fd3}
+  .pz-cbk{border-top:1px solid var(--line);padding:10px 14px 10px 20px;font-size:13px;display:flex;flex-direction:column;gap:5px}.pz-cbh{display:flex;align-items:center;gap:10px}.pz-cbl{display:flex;align-items:center;gap:10px;font-size:12.5px;padding-left:4px}.pz-cbl>span:first-child{flex:1.2;min-width:0}.pz-cbl>span.mut{flex:1.4;min-width:0}
+  @media (max-width:900px){.pz-stcs{grid-template-columns:1fr 1fr}.pz-stc>b{font-size:22px}}
   .pz-tr{display:grid;grid-template-columns:70px 104px minmax(120px,1.4fr) minmax(90px,1.2fr) 46px 48px 88px 90px 72px;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);cursor:pointer;font-size:13px}
   .pz-tr:hover{background:color-mix(in srgb,var(--ok) 6%,transparent)}.pz-th{cursor:pointer;user-select:none;white-space:nowrap}.pz-th:hover{color:var(--txt,#111)}.pz-trh{cursor:default;font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--mut);background:var(--field);border-top:0}.pz-trh:hover{background:var(--field)}
   .pz-trc{grid-template-columns:90px 1fr auto}.pz-trm,.pz-trp{min-width:0;overflow:hidden;text-overflow:ellipsis}.pz-tro{text-align:right}.pz-trs{text-align:right}
@@ -2456,7 +2500,8 @@
 .pz-sec{font-size:15px}`; document.head.appendChild(st);
 
   // L'onglet « Pronos » s'ouvre ici au lieu d'aller sur prono.html ; actions sur les paris
-  document.addEventListener('click', e => {
+  document.addEventListener('input', e => { const t = e.target; if (!t || t.id !== 'pz-q') return; mpQ = t.value; const p = t.selectionStart; decorer(); const n = document.getElementById('pz-q'); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch (x) {} } });
+    document.addEventListener('click', e => {
     const z = e.target.closest('[data-pz]');
     if (z) {
       const k = z.dataset.pz, id = z.dataset.id;
@@ -2470,6 +2515,8 @@
       e.preventDefault(); e.stopImmediatePropagation();
       if (k === 'open') { window.__pzVue = true; decorer(); window.scrollTo(0, 0); }
       else if (k === 'f') { filtre = z.dataset.k; decorer(); }
+      else if (k === 'mpst') { mpSt = z.dataset.k; filtre = 'cours'; decorer(); }
+      else if (k === 'mpf') { const g = z.dataset.g, kk = z.dataset.k; if (g === 'ty') mpTy = kk; else if (g === 'per') mpPer = +kk; else mpRes = kk; decorer(); }
       else if (k === 'mpsp') { mpSp = z.dataset.k; try { localStorage.setItem(MPSP, mpSp); } catch (x) {} sel.clear(); if (!['cours', 'hist', 'combos', 'stats'].includes(filtre)) filtre = 'cours'; const v = document.getElementById('view'); if (v) v.__pzH = null; decorer(); window.scrollTo(0, 0); }
       else if (k === 'new') { if (z.dataset.m) { formulaire({ match: z.dataset.m, comp: z.dataset.c, date: z.dataset.d }); } else formulaire(); }
       else if (k === 'edit') { formulaire({ id }); }
