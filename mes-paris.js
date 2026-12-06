@@ -64,7 +64,7 @@
   }
 
   /* ---------- Score à la mi-temps (d'après les buts datés de Statify) ---------- */
-  const estMT = b => /mi-temps|1[eè]re mt|\bmt\b|half/i.test(String(b.prono || '')) || /^mi-temps$/i.test(String(b.market || ''));
+  const estMT = b => /mi-temps|1[eè]re mt|\bmt\b|half/i.test(String(b.prono || '')) || /mi[\s-]?temps|half|\bht\b|\bmt\b/i.test(String(b.market || ''));
   // libellé d'affichage : ajoute « (MT) » aux paris de mi-temps dont le texte ne le dit pas encore
   const pAff = b => { let t = String(b.prono || '');
     if ((/btts/i.test(t) || /^btts$/i.test(String(b.market || ''))) && t.length < 45) { if (/\b(non|no)\b/i.test(t)) t = 'Une équipe ne marque pas'; else if (/\b(oui|yes)\b/i.test(t)) t = 'Les deux équipes marquent'; } return estMT(b) && !/\(mt\)|\bmt\b|mi-temps|1[eè]re/i.test(t) ? t + ' (MT)' : t; };
@@ -1528,14 +1528,15 @@
       const q = mpQ.trim().toLowerCase();
       const fil = i => (mpTy === 'tous' || (mpTy === 'solos') === (i.kind === 's')) && (!q || i.txt.includes(q));
       const eurs = n => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n).toFixed(2).replace('.', ',') + ' €';
-      const A = items.filter(i => i.cls === 'avenir'), Lv = items.filter(i => i.cls === 'direct'), Tm = items.filter(i => i.cls === 'termines' && (!lim || i.day >= lim)), Cb = items.filter(i => i.kind === 'c');
+      const A = items.filter(i => i.cls === 'avenir'), Lv = items.filter(i => i.cls === 'direct'), Tm = items.filter(i => i.cls === 'termines' && (!lim || i.day >= lim || !i.res)), Cb = items.filter(i => i.kind === 'c');
+      const nAV = items.filter(i => i.cls === 'termines' && !i.res).length;
       const gW = Tm.filter(i => i.res === 'won').length, gL = Tm.filter(i => i.res === 'lost').length, netT = Tm.reduce((t, i) => t + profit(i), 0);
       const miseA = A.reduce((t, i) => t + i.stake, 0), gainA = A.reduce((t, i) => t + i.stake * (i.odds - 1), 0);
       const sc = (key, col, lab, n, sub) => `<div role="button" tabindex="0" class="pz-stc${mpSt === key ? ' on' : ''}" style="--c:${col}" data-pz="mpst" data-k="${key}"><span class="pz-stl"><i></i>${lab}</span><b>${n}</b><small>${sub}</small></div>`;
       const liveNm = Lv[0] ? (Lv[0].kind === 's' ? esc(String(Lv[0].x.it.b.match || '').replace(/\s+vs\.?\s+/i, ' – ')) : 'Combiné') : 'aucun match en cours';
       const fx = (g, k, l) => `<div role="button" tabindex="0" class="pz-ch${(g === 'ty' ? mpTy : g === 'per' ? mpPer : mpRes) === k ? ' on' : ''}" data-pz="mpf" data-g="${g}" data-k="${k}">${l}</div>`;
       const filtrRow = `<div class="pz-fr"><input id="pz-q" class="pz-search" type="search" placeholder="🔍 Chercher une équipe, un pari…" value="${esc(mpQ)}" autocomplete="off">${fx('ty', 'tous', 'Tous')}${fx('ty', 'solos', 'Solos')}${fx('ty', 'combos', 'Combinés')}<span style="flex:1"></span>${mpSt === 'termines' ? fx('per', 1, '24 h') + fx('per', 7, '7 jours') + fx('per', 30, '30 jours') + fx('per', 0, 'Tout') : ''}<div role="button" tabindex="0" class="pz-ch" data-pz="f" data-k="stats">📊 Stats</div>${window.innerWidth < 1100 ? '<div role="button" tabindex="0" class="pz-ch" data-pz="f" data-k="analyse">🔍 Analyseur</div>' : ''}</div>`;
-      X_tabs = chips => `<div class="pz-stcs">${sc('avenir', '#2f6fd6', 'À VENIR', A.length, 'mise ' + miseA.toFixed(0) + ' € · gain possible ' + gainA.toFixed(2).replace('.', ',') + ' €')}${sc('direct', '#d93a2c', 'EN DIRECT', Lv.length, liveNm)}${sc('termines', '#1f9d44', 'TERMINÉS', Tm.length, '<b class="pz-pos">' + gW + ' gagné' + (gW > 1 ? 's' : '') + '</b> · <b class="pz-neg">' + gL + ' perdu' + (gL > 1 ? 's' : '') + '</b> · ' + eurs(netT))}${sc('combos', '#7a4fd3', 'COMBINÉS', Cb.length, Cb.filter(i => i.cls !== 'termines').length + ' en cours · ' + Cb.filter(i => i.cls === 'termines').length + ' terminés')}</div>${filtrRow}`;
+      X_tabs = chips => `<div class="pz-stcs">${sc('avenir', '#2f6fd6', 'À VENIR', A.length, 'mise ' + miseA.toFixed(0) + ' € · gain possible ' + gainA.toFixed(2).replace('.', ',') + ' €')}${sc('direct', '#d93a2c', 'EN DIRECT', Lv.length, liveNm)}${sc('termines', '#1f9d44', 'TERMINÉS', Tm.length, '<b class="pz-pos">' + gW + ' gagné' + (gW > 1 ? 's' : '') + '</b> · <b class="pz-neg">' + gL + ' perdu' + (gL > 1 ? 's' : '') + '</b> · ' + eurs(netT) + (nAV ? ' · <b style="color:#e08a00">' + nAV + ' à valider</b>' : ''))}${sc('combos', '#7a4fd3', 'COMBINÉS', Cb.length, Cb.filter(i => i.cls !== 'termines').length + ' en cours · ' + Cb.filter(i => i.cls === 'termines').length + ' terminés')}</div>${nAV ? `<div class="pz-ban"><span>✅ ${nAV} pari${nAV > 1 ? 's' : ''} terminé${nAV > 1 ? 's' : ''} à valider : appuie sur G (gagné) ou P (perdu).</span>${mpSt !== 'termines' ? '<div role="button" tabindex="0" class="pz-ch" data-pz="mpst" data-k="termines">Voir</div>' : ''}<button data-pz="regleall">Tout régler</button></div>` : ''}${filtrRow}`;
       let pool = mpSt === 'avenir' ? A : mpSt === 'direct' ? Lv : mpSt === 'termines' ? Tm.filter(i => mpRes === 'tous' || i.res === mpRes) : Cb;
       pool = pool.filter(fil);
       const termineMode = mpSt === 'termines' || (mpSt === 'combos');
@@ -1548,14 +1549,15 @@
       let L;
       if (ts.k && mpSt !== 'combos') { const flat = trierPar(pool.filter(i => i.kind === 's').map(i => i.x)); L = (flat.length || pool.length ? flat.map(ligne).join('') + pool.filter(i => i.kind === 'c').map(comboBlock).join('') : ''); }
       else {
-        const gr = []; pool.forEach(i => { const g = gr.length && gr[gr.length - 1].d === i.day ? gr[gr.length - 1] : (gr.push({ d: i.day, L: [] }), gr[gr.length - 1]); g.L.push(i); });
-        L = gr.map(g => { const m = g.L.reduce((t, i) => t + i.stake, 0), n = g.L.reduce((t, i) => t + profit(i), 0); return `<div class="pz-dh"><b>${esc(dayLab(g.d))}</b><span class="mut">${g.L.length} pari${g.L.length > 1 ? 's' : ''} · mise ${m.toFixed(0)} €${g.L.some(i => i.res) ? ' · bilan <b class="' + (n < 0 ? 'pz-neg' : 'pz-pos') + '">' + eurs(n) + '</b>' : ''}</span></div>${g.L.map(rowOf).join('')}`; }).join('');
+        const gr = []; if (mpSt === 'termines') { const av = pool.filter(i => !i.res); pool = av.concat(pool.filter(i => i.res)); if (av.length) gr.push({ d: '__av', L: av }); }
+        pool.filter(i => mpSt !== 'termines' || i.res).forEach(i => { const g = gr.length && gr[gr.length - 1].d === i.day ? gr[gr.length - 1] : (gr.push({ d: i.day, L: [] }), gr[gr.length - 1]); g.L.push(i); });
+        L = gr.map(g => { const m = g.L.reduce((t, i) => t + i.stake, 0), n = g.L.reduce((t, i) => t + profit(i), 0); return `<div class="pz-dh"><b>${g.d === '__av' ? '⚠️ À VALIDER' : esc(dayLab(g.d))}</b><span class="mut">${g.L.length} pari${g.L.length > 1 ? 's' : ''} · mise ${m.toFixed(0)} €${g.L.some(i => i.res) ? ' · bilan <b class="' + (n < 0 ? 'pz-neg' : 'pz-pos') + '">' + eurs(n) + '</b>' : ''}</span></div>${g.L.map(rowOf).join('')}`; }).join('');
       }
       const vide = { avenir: 'Aucun pari à venir.', direct: 'Aucun pari en direct pour le moment.', termines: 'Aucun pari terminé sur cette période.', combos: 'Aucun combiné.' }[mpSt];
       // colonne de droite : combinés par sport + réussite 30 jours
       const cards = Ds.map(({ k, emo, lab, nom, D }) => {
         const ouv = D.C.filter(x => !x.regle);
-        if (ouv.length) return ouv.map(x => { let t = '', e = 'pre'; try { [e, t] = etatCombo(x); } catch (er) {} return `<div class="pz-ac pz-ac-ok"><b>Combiné ${lettre.get(String(x.c.id)) || ''} · cote ${cote(x.odds)}</b> ${badge(k, emo, lab)}<br>${x.legs.map(l => esc(String(l.b.prono || '').slice(0, 28))).join(' + ')} · mise ${(+x.stake || 0).toString().replace('.', ',')} €<br><span class="${e === 'lost' ? 'pz-neg' : e === 'won' || e === 'ok' ? 'pz-pos' : 'mut'}">${esc(t)}</span></div>`; }).join('');
+        if (ouv.length) return ouv.map(x => { let t = '', e = 'pre'; try { [e, t] = etatCombo(x); } catch (er) {} return `<div class="pz-ac pz-ac-ok"><b>Combiné ${lettre.get(String(x.c.id)) || ''} · cote ${cote(x.odds)}</b> ${badge(k, emo, lab)}<br>${x.legs.map(l => esc(pAff(l.b).slice(0, 34))).join(' + ')} · mise ${(+x.stake || 0).toString().replace('.', ',')} €<br><span class="${e === 'lost' ? 'pz-neg' : e === 'won' || e === 'ok' ? 'pz-pos' : 'mut'}">${esc(t)}</span></div>`; }).join('');
         const why = pourquoiPasAuto(k, D); const nb = D.ouvertsS.filter(s => !s.b.comboId).length;
         return nb ? `<div class="pz-ac pz-ac-no"><b>${nom} · pas de combiné</b> ${badge(k, emo, lab)}<br>${esc(why || 'Aucun combiné à créer pour l\'instant.')}</div>` : '';
       }).join('');
@@ -2233,18 +2235,18 @@
       const m = legs[0].m, sc = (+m.hs || 0) + '-' + (+m.as || 0), p = PREV.sc.get(k);
       if (PREV.init && p != null && p !== sc && m.st === 'in' && legs.some(l => l.b.status === 'Pending')) {
         const [ph, pa] = p.split('-').map(Number), qui = (+m.hs || 0) > ph ? m.hn : (+m.as || 0) > pa ? m.an : '';
-        const det = legs.filter(l => l.b.status === 'Pending').map(l => { const n = besoin(l.b, m); return `« ${l.b.prono} » : ${l.e === 'won' ? 'c\'est passé ✅' : l.e === 'lost' ? 'perdu ❌' : n || 'en cours'}`; }).join(' · ');
+        const det = legs.filter(l => l.b.status === 'Pending').map(l => { const n = besoin(l.b, m); return `« ${pAff(l.b)} » : ${l.e === 'won' ? 'c\'est passé ✅' : l.e === 'lost' ? 'perdu ❌' : n || 'en cours'}`; }).join(' · ');
         msgs.push({ t: `⚽ But${qui ? ' de ' + qui : ''} ! ${m.hn} ${m.hs}-${m.as} ${m.an}`, d: det, k: 'goal' });
       }
       PREV.sc.set(k, sc);
     });
     // pronostic acquis en cours de match (ex. « plus de 1.5 buts » atteint)
-    parMatch.forEach(legs => legs.forEach(l => { const k = String(l.b.id), p = PREV.leg.get(k); if (PREV.init && p && p !== l.e && l.e === 'won' && l.b.status === 'Pending' && l.m && l.m.st === 'in') msgs.push({ t: `🟢 C'est passé : « ${l.b.prono} »`, d: l.b.match.replace(/\s+vs\s+/i, ' – '), k: 'ok' }); PREV.leg.set(k, l.e); }));
+    parMatch.forEach(legs => legs.forEach(l => { const k = String(l.b.id), p = PREV.leg.get(k); if (PREV.init && p && p !== l.e && l.e === 'won' && l.b.status === 'Pending' && l.m && l.m.st === 'in') msgs.push({ t: `🟢 C'est passé : « ${pAff(l.b)} »`, d: l.b.match.replace(/\s+vs\s+/i, ' – '), k: 'ok' }); PREV.leg.set(k, l.e); }));
     D.C.forEach(x => {
       const [e] = etatCombo(x), k = String(x.c.id), p = PREV.cmb.get(k);
       if (PREV.init && p && p !== e && Date.now() - dernierMut > 4000) {
         if (e === 'won') msgs.push({ t: `✅ Combiné gagné · ${cote(x.odds)}`, d: `+${stF2(x.stake * (x.odds - 1))} €`, k: 'win' });
-        else if (e === 'lost') { const pl = x.legs.find(l => l.e === 'lost'); msgs.push({ t: `❌ Combiné perdu · ${cote(x.odds)}`, d: pl ? pl.b.match.replace(/\s+vs\s+/i, ' – ') + ' : « ' + pl.b.prono + ' »' : '', k: 'lose' }); }
+        else if (e === 'lost') { const pl = x.legs.find(l => l.e === 'lost'); msgs.push({ t: `❌ Combiné perdu · ${cote(x.odds)}`, d: pl ? pl.b.match.replace(/\s+vs\s+/i, ' – ') + ' : « ' + pAff(pl.b) + ' »' : '', k: 'lose' }); }
         else if (e === 'rep') msgs.push({ t: '⏸️ Match reporté dans un combiné', d: x.legs.filter(l => l.e === 'rep').map(l => l.b.match).join(', '), k: 'rep' });
       }
       PREV.cmb.set(k, e);
