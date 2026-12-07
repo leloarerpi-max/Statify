@@ -238,6 +238,24 @@
       return out;
     } catch (e) { return []; }
   };
+  /* ---------- Combinés « 2 sur 3 » (système : 3 doubles A+B, A+C, B+C ; mise par double) ---------- */
+  const sysC = c => !!c && c.sys === '2/3';
+  function sysCalc(odds, won, u) { let r = 0; for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) if (won[i] && won[j]) r += u * odds[i] * odds[j]; return { recu: r, net: r - 3 * u }; }
+  const cNet = x => sysC(x.c) ? sysCalc(x.legs.map(l => +l.b.odds || 1), x.legs.map(l => l.b.status === 'Won'), x.stake).net : (cNet(x));
+  const cWon = x => sysC(x.c) ? cNet(x) > 0 : x.legs.every(l => l.b.status === 'Won');
+  const cMise = x => x.stake * (sysC(x.c) ? 3 : 1);
+  const cPot = x => sysC(x.c) ? sysCalc(x.legs.map(l => +l.b.odds || 1), [true, true, true], x.stake).net : x.stake * (x.odds - 1);
+  function cRaw(c, legs) {
+    const u = +c.stake || 0, nl = legs.filter(l => l.status === 'Lost').length, nw = legs.filter(l => l.status === 'Won').length, tout = legs.length && legs.every(l => l.status === 'Won' || l.status === 'Lost');
+    if (sysC(c) && legs.length === 3) {
+      const r = sysCalc(legs.map(l => +l.odds || 1), legs.map(l => l.status === 'Won'), u), status = (nl >= 2 || (tout && nw < 2)) ? 'Lost' : (tout ? (r.net > 0 ? 'Won' : 'Lost') : 'Pending');
+      return { status, odds: legs.reduce((p, l) => p * (+l.odds || 1), 1), stake: 3 * u, profit: status === 'Pending' ? 0 : r.net };
+    }
+    const status = nl ? 'Lost' : legs.length && nw === legs.length ? 'Won' : 'Pending', odds = legs.reduce((p, l) => p * (+l.odds || 1), 1);
+    return { status, odds, stake: u, profit: status === 'Won' ? u * (odds - 1) : status === 'Lost' ? -u : 0 };
+  }
+  const sysTexte = (odds, u) => { const t = [sysCalc(odds, [true, true, true], u).net], p = [[0, 1], [0, 2], [1, 2]].map(([i, j]) => u * odds[i] * odds[j] - 3 * u); return '3 × ' + u + ' € = ' + (3 * u) + ' € · 3 passent ' + eur(t[0]) + ' · 2 passent de ' + eur(Math.min.apply(null, p)) + ' à ' + eur(Math.max.apply(null, p)) + ' · moins de 2 : −' + (3 * u) + ' €'; };
+  let sysSel = false;
   function donnees(sport) {
     sport = sport || 'football';
     const TN = sport === 'tennis' || sport === 'basketball', trouver = b => TN ? null : trouverM(b), etat = (b, m) => TN ? (b.status === 'Won' ? 'won' : b.status === 'Lost' ? 'lost' : 'pre') : etatM(b, m);
@@ -246,7 +264,8 @@
     const C = combos.map(c => {
       const legs = (c.legIds || []).map(id => parId.get(String(id))).filter(Boolean).map(b => { const m = trouver(b); return { b, m, e: etat(b, m) }; });
       const odds = legs.reduce((p, l) => p * (+l.b.odds || 1), 1), stake = +c.stake || 1;
-      const perdu = legs.some(l => l.e === 'lost'), gagne = legs.length && legs.every(l => l.e === 'won' && (l.b.status === 'Won' || (l.m && (l.m.done || l.m.st === 'post'))));
+      const fin = l => (l.e === 'won' || l.e === 'lost') && (l.b.status === 'Won' || l.b.status === 'Lost' || (l.m && (l.m.done || l.m.st === 'post')));
+      const sys = sysC(c), perdu = sys ? legs.filter(l => l.e === 'lost').length >= 2 : legs.some(l => l.e === 'lost'), gagne = sys ? (legs.length === 3 && legs.every(fin) && legs.filter(l => l.e === 'won').length >= 2) : legs.length && legs.every(l => l.e === 'won' && (l.b.status === 'Won' || (l.m && (l.m.done || l.m.st === 'post'))));
       const regle = legs.length && legs.every(l => l.b.status === 'Won' || l.b.status === 'Lost');
       const jours = legs.map(l => l.b.date).filter(Boolean).sort();
       return { c, legs, odds, stake, perdu, gagne, regle, jour: jours[jours.length - 1] || '' };
@@ -255,13 +274,13 @@
     const refus = refusSet(), vu = new Set(), aRegler = [];
     const pousse = (b, m, e) => { const id = String(b.id); if (vu.has(id)) return; vu.add(id); if ((b.status === 'Pending' || !b.status) && (e === 'won' || e === 'lost') && m && (m.done || m.st === 'post') && !refus.has(id)) aRegler.push({ id: b.id, res: e === 'won' ? 'Won' : 'Lost' }); };
     C.forEach(x => x.legs.forEach(l => pousse(l.b, l.m, l.e))); solos.forEach(s => pousse(s.b, s.m, s.e));
-    const netC = C.filter(x => x.regle).reduce((s, x) => s + (x.legs.every(l => l.b.status === 'Won') ? x.stake * (x.odds - 1) : -x.stake), 0);
-    const miseC = C.filter(x => x.regle).reduce((s, x) => s + x.stake, 0);
+    const netC = C.filter(x => x.regle).reduce((s, x) => s + cNet(x), 0);
+    const miseC = C.filter(x => x.regle).reduce((s, x) => s + cMise(x), 0);
     const netS = solos.filter(s => s.b.status === 'Won' || s.b.status === 'Lost').reduce((s, x) => s + (x.b.status === 'Won' ? (+x.b.stake || 0) * ((+x.b.odds || 1) - 1) : -(+x.b.stake || 0)), 0);
     const ouvertsC = C.filter(x => !x.regle), ouvertsS = solos.filter(s => s.b.status === 'Pending' || !s.b.status);
     const auj = jour();
     const ajd = ouvertsC.filter(x => x.legs.some(l => l.b.date === auj));
-    const siTout = ajd.reduce((s, x) => s + x.stake * (x.odds - 1), 0) + ouvertsS.filter(s => s.b.date === auj).reduce((s, x) => s + (+x.b.stake || 0) * ((+x.b.odds || 1) - 1), 0);
+    const siTout = ajd.reduce((s, x) => s + cPot(x), 0) + ouvertsS.filter(s => s.b.date === auj).reduce((s, x) => s + (+x.b.stake || 0) * ((+x.b.odds || 1) - 1), 0);
     const parMatch = new Map();
     const pose = (id, item) => { if (!parMatch.has(id)) parMatch.set(id, []); parMatch.get(id).push(item); };
     C.forEach(x => x.legs.forEach(l => { if (l.m && !x.regle) pose(String(l.m.id), { l, combo: x }); }));
@@ -326,7 +345,7 @@
       <div class="pz-k pz-sit"><span>Aujourd'hui si tout passe</span><b class="pz-pos">${eur(D.siTout)}</b></div></div>`;
     // une seule bande de chiffres en haut de Mes paris
     const auj = jour(); let pj = 0;
-    D.C.forEach(x => { if (x.regle && x.jour === auj) pj += x.legs.every(l => l.b.status === 'Won') ? x.stake * (x.odds - 1) : -x.stake; });
+    D.C.forEach(x => { if (x.regle && x.jour === auj) pj += cNet(x); });
     D.solos.forEach(s => { if (s.b.date === auj && stReg(s.b)) pj += stGain(s.b); });
     const live = D.C.reduce((n, x) => n + x.legs.filter(l => l.m && l.m.st === 'in' && l.b.status === 'Pending').length, 0) + D.ouvertsS.filter(s => s.m && s.m.st === 'in').length;
     const k = (t, v, c, x) => `<div class="pz-kc${x ? ' ' + x : ''}"><span>${t}</span><b class="${c || ''}">${v}</b></div>`;
@@ -335,7 +354,7 @@
   /* ---------- Maquette 16 : en-tête rangé, 4 chiffres, une seule ligne « en direct » ---------- */
   function chiffres4(D) {
     const auj = jour(); let pj = 0, nj = 0;
-    D.C.forEach(x => { if (x.regle && x.jour === auj) { nj++; pj += x.legs.every(l => l.b.status === 'Won') ? x.stake * (x.odds - 1) : -x.stake; } });
+    D.C.forEach(x => { if (x.regle && x.jour === auj) { nj++; pj += cNet(x); } });
     D.solos.forEach(s => { if (s.b.date === auj && stReg(s.b)) { nj++; pj += stGain(s.b); } });
     const live = D.C.reduce((n, x) => n + x.legs.filter(l => l.m && l.m.st === 'in' && l.b.status === 'Pending').length, 0) + D.ouvertsS.filter(s => s.m && s.m.st === 'in').length;
     const k = (t, v, c, sub, x) => `<div class="pz-kc${x ? ' ' + x : ''}"><span>${t}</span><b class="${c || ''}">${v}</b><small class="mut">${sub}</small></div>`;
@@ -637,9 +656,10 @@
     const why = pourquoiPasManuel(legs); if (why) { toast(why); return; }
     const stake = parseFloat((document.getElementById('pz-ms') || {}).value || miseCombo);
     if (!(stake > 0)) { toast('Indique une mise valide pour le combiné.'); return; }
+    const sysOn = sysSel && legs.length === 3; if (sysSel && legs.length !== 3) { toast('Le « 2 sur 3 » se fait avec exactement 3 paris.'); return; }
     const ids = legs.map(l => l.b.id), cid = Date.now();
-    muter(S => { S.combos[SP()].push({ id: cid, stake, legIds: ids, createdAt: new Date().toISOString() }); S[SP()].forEach(b => { if (ids.some(i => String(i) === String(b.id))) b.comboId = cid; }); },
-      'Combiné créé · cote ' + cote(legs.reduce((p, l) => p * (+l.b.odds || 1), 1)));
+    muter(S => { S.combos[SP()].push(Object.assign({ id: cid, stake, legIds: ids, createdAt: new Date().toISOString() }, sysOn ? { sys: '2/3' } : {})); S[SP()].forEach(b => { if (ids.some(i => String(i) === String(b.id))) b.comboId = cid; }); },
+      sysOn ? '2 sur 3 créé · ' + (3 * stake) + ' € misés au total' : 'Combiné créé · cote ' + cote(legs.reduce((p, l) => p * (+l.b.odds || 1), 1)));
     sel = new Set(); miseCombo = stake;
   }
   function miseDuCombine(cid) {
@@ -1319,7 +1339,7 @@
     if (!sel.size) return '';
     const legs = [...sel].map(i => D.ouvertsS.find(s => String(s.b.id) === i)), odds = legs.reduce((p, l) => p * (+l.b.odds || 1), 1);
     if (miseCombo == null) { const dern = ((D.S.combos || {})[SP()] || []).slice(-1)[0]; miseCombo = dern ? +dern.stake : 1; }
-    return `<div class="pz-bar"><b>${legs.length} sélection${legs.length > 1 ? 's' : ''} · cote ${cote(odds)}</b><label>Mise <input id="pz-ms" type="number" step="0.5" min="0.1" inputmode="decimal" value="${esc(miseCombo)}"> €</label><span class="mut" id="pz-gain" data-odds="${odds}">gain possible ${eur(miseCombo * odds).replace('+', '')}</span>${pourquoiPasManuel(legs) ? `<span class="pz-why">⚠️ ${esc(pourquoiPasManuel(legs))}</span>` : ''}<span style="flex:1"></span><button class="sec" data-pz="selclear">Vider</button><button data-pz="mkcombo">Créer le combiné</button></div>`;
+    return `<div class="pz-bar"><b>${legs.length} sélection${legs.length > 1 ? 's' : ''} · cote ${cote(odds)}</b><label>Mise (par combiné) <input id="pz-ms" type="number" step="0.5" min="0.1" inputmode="decimal" value="${esc(miseCombo)}"> €</label>${legs.length === 3 ? `<select id="pz-ct"><option value="">Combiné classique</option><option value="2/3"${sysSel ? ' selected' : ''}>2 sur 3 (3 doubles)</option></select>` : ''}<span class="mut" id="pz-gain" data-odds="${odds}" data-o="${legs.map(l => +l.b.odds || 1).join(',')}" data-sys="${legs.length === 3 && sysSel ? 1 : 0}">${legs.length === 3 && sysSel ? esc(sysTexte(legs.map(l => +l.b.odds || 1), miseCombo)) : 'gain possible ' + eur(miseCombo * odds).replace('+', '')}</span>${pourquoiPasManuel(legs) ? `<span class="pz-why">⚠️ ${esc(pourquoiPasManuel(legs))}</span>` : ''}<span style="flex:1"></span><button class="sec" data-pz="selclear">Vider</button><button data-pz="mkcombo">Créer le combiné</button></div>`;
   }
   function carteSolo(s) {
     const pend = s.b.status === 'Pending' || !s.b.status;
@@ -1434,7 +1454,7 @@
     const tf = { n: 0 };
     const mx = tf.mixtes ? tf.mixtes + ' combiné' + (tf.mixtes > 1 ? 's' : '') + ' mêlant foot et tennis ' + (tf.mixtes > 1 ? 'restent' : 'reste') + ' à vérifier à la main (défais-' + (tf.mixtes > 1 ? 'les' : 'le') + ' puis range chaque pari dans son sport).' : '';
     const ban2 = (tf.n || tf.mixtes) ? `<div class="pz-ban"><span>🎾 ${tf.n ? tf.n + ' pari' + (tf.n > 1 ? 's' : '') + ' de tennis ' + (tf.n > 1 ? 'sont rangés' : 'est rangé') + ' dans le foot. ' : ''}${mx}</span>${tf.n ? '<button data-pz="totennis">Déplacer vers Tennis</button>' : ''}</div>` : '';
-    const barre = filtre === 'cours' && !tousV ? barreCombine(D) : '';
+    const barre = filtre === 'cours' && (!tousV || mpSel) ? barreCombine(D) : '';
     const chipsSp = parSport ? puces(mpSp, [['tous', '📋 Tableau'], ['football', '🃏 Cartes']], 'mpsp') : '';
     const entete = parSport || filtre === 'reglages' ? enteteParis() : '';
     let ligne = `<div class="row pz-tabs pz-tabrow">${ongletsHtml(D)}${parSport && (filtre === 'cours' || filtre === 'hist') ? `<span style="flex:1"></span>${chipsSp}` : ''}</div>`;
@@ -1459,7 +1479,7 @@
   const dateCourte = d => { const t = new Date(d + 'T12:00:00'); return isNaN(t) ? String(d || '') : t.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }); };
   function statsSport(D) {
     const sing = D.solos.filter(s => reglee(s.b)), cmb = D.C.filter(x => x.regle);
-    const n = sing.length + cmb.length, g = sing.filter(s => s.b.status === 'Won').length + cmb.filter(x => x.legs.every(l => l.b.status === 'Won')).length;
+    const n = sing.length + cmb.length, g = sing.filter(s => s.b.status === 'Won').length + cmb.filter(x => cWon(x)).length;
     const mise = sing.reduce((t, s) => t + (+s.b.stake || 0), 0) + D.miseC, net = D.netS + D.netC;
     return { n, g, mise, net, roi: mise ? 100 * net / mise : 0, att: D.nbAttente };
   }
@@ -1471,7 +1491,7 @@
     let best = 0; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const c = L[i].odds * L[j].odds; if (c <= 3 && c > best) best = c; }
     return 'Aucun combiné possible : il faut deux paris dont la cote ensemble fait entre 2,00 et 3,00' + (best ? ' (meilleure paire : ' + cote(Math.round(best * 100) / 100) + ')' : '') + '.';
   }
-  let mpSt = 'tout', mpMore = false, mpQ = '', mpTy = 'tous', mpPer = 7, mpRes = 'tous';
+  let mpSel = false, mpSt = 'tout', mpMore = false, mpQ = '', mpTy = 'tous', mpPer = 7, mpRes = 'tous';
   function vueTous(page, Df) {
     const Ds = SPORTS_T.map(([k, emo, lab, nom]) => ({ k, emo, lab, nom, D: k === 'football' && Df ? Df : donnees(k) }));
     const T = Ds.map(x => Object.assign({ x }, statsSport(x.D)));
@@ -1479,10 +1499,11 @@
     const auj = jour(), lim30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     const S = lireN();
     // chiffres du jour
-    const duJour = []; Ds.forEach(({ k, D }) => (S[k] || []).forEach(b => { if (b.date === auj) duJour.push(b); }));
-    const miseJ = duJour.reduce((t, b) => t + (+b.stake || 0), 0);
+    const duJour = []; Ds.forEach(({ k, D }) => (S[k] || []).forEach(b => { if (b.date === auj && !b.comboId) duJour.push(b); }));
+    const cJour = []; Ds.forEach(({ D }) => D.C.forEach(x => { if (x.jour === auj) cJour.push(x); }));
+    const miseJ = duJour.reduce((t, b) => t + (+b.stake || 0), 0) + cJour.reduce((t, x) => t + cMise(x), 0);
     const siTout = Ds.reduce((t, x) => t + (+x.D.siTout || 0), 0);
-    const regJ = duJour.filter(reglee), netJ = regJ.reduce((t, b) => t + (b.status === 'Won' ? (+b.stake || 0) * ((+b.odds || 1) - 1) : -(+b.stake || 0)), 0);
+    const cReg = cJour.filter(x => x.regle), regJ = duJour.filter(reglee).concat(cReg), netJ = duJour.filter(reglee).reduce((t, b) => t + (b.status === 'Won' ? (+b.stake || 0) * ((+b.odds || 1) - 1) : -(+b.stake || 0)), 0) + cReg.reduce((t, x) => t + cNet(x), 0);
     const parSp30 = Ds.map(({ k, nom, emo }) => { const L = (S[k] || []).filter(b => reglee(b) && (b.date || '') >= lim30), g = L.filter(b => b.status === 'Won').length; return { k, nom, emo, n: L.length, g }; });
     const n30 = parSp30.reduce((t, x) => t + x.n, 0), g30 = parSp30.reduce((t, x) => t + x.g, 0);
     const kc = (l, v, c, sub) => `<div class="pz-kc"><span>${l}</span><b class="${c || ''}">${v}</b><small>${sub || '&nbsp;'}</small></div>`;
@@ -1504,7 +1525,7 @@
       const titre = m && (live || fini) && m.hs != null && m.as != null ? `${esc(m.hn)} ${+m.hs || 0} – ${+m.as || 0} ${esc(m.an)}` : esc(String(b.match || '').replace(/\s+vs\.?\s+/i, ' – '));
       let need = ''; if (k === 'football' && m && e === 'live') { try { const n = besoin(b, m); if (n) need = ` <span class="pz-ned">· ${esc(n)}</span>`; } catch (er) {} }
       const [pc, pt] = PILL[e] || PILL.pre;
-      return `<div class="pz-tr pz-rl pz-rl-${e}" data-pz="mpsp" data-k="${k}" title="Ouvrir ${esc(lab.toLowerCase())}"><span>${badge(k, emo, lab)}</span><span class="mut pz-trd">${heure}</span><b class="pz-trm">${titre}</b><span class="pz-trp">${esc(pAff(b))}${need}</span><b class="pz-tro">${cote(b.odds)}</b><span class="mut pz-trs">${(+b.stake || 0).toString().replace('.', ',')} €</span><span class="pz-etc"><i class="pz-pl pz-pl-${pc}">${pt}</i></span><span class="pz-gp2"><button type="button" class="pz-gw${b.status === 'Won' ? ' on' : !reglee(b) && e === 'won' ? ' sg' : ''}" data-pz="twon" data-sp="${k}" data-id="${esc(b.id)}" title="Marquer gagné">G</button><button type="button" class="pz-gx${b.status === 'Lost' ? ' on' : !reglee(b) && e === 'lost' ? ' sg' : ''}" data-pz="tlost" data-sp="${k}" data-id="${esc(b.id)}" title="Marquer perdu">P</button><button type="button" class="pz-ed" data-pz="edit" data-sp="${k}" data-id="${esc(b.id)}" title="Modifier ou supprimer ce pari">✎</button></span><span class="pz-trt">${cb ? `<i class="pz-cbt">Combiné ${cb}</i>` : '<small class="mut">simple</small>'}</span></div>`;
+      return `<div class="pz-tr pz-rl pz-rl-${e}" data-pz="mpsp" data-k="${k}" title="Ouvrir ${esc(lab.toLowerCase())}"><span>${mpSel && k === 'football' && !reglee(b) && !b.comboId ? `<input type="checkbox" class="pz-cki" data-pz="sel" data-id="${esc(b.id)}"${sel.has(String(b.id)) ? ' checked' : ''}>` : badge(k, emo, lab)}</span><span class="mut pz-trd">${heure}</span><b class="pz-trm">${titre}</b><span class="pz-trp">${esc(pAff(b))}${need}</span><b class="pz-tro">${cote(b.odds)}</b><span class="mut pz-trs">${(+b.stake || 0).toString().replace('.', ',')} €</span><span class="pz-etc"><i class="pz-pl pz-pl-${pc}">${pt}</i></span><span class="pz-gp2"><button type="button" class="pz-gw${b.status === 'Won' ? ' on' : !reglee(b) && e === 'won' ? ' sg' : ''}" data-pz="twon" data-sp="${k}" data-id="${esc(b.id)}" title="Marquer gagné">G</button><button type="button" class="pz-gx${b.status === 'Lost' ? ' on' : !reglee(b) && e === 'lost' ? ' sg' : ''}" data-pz="tlost" data-sp="${k}" data-id="${esc(b.id)}" title="Marquer perdu">P</button><button type="button" class="pz-ed" data-pz="edit" data-sp="${k}" data-id="${esc(b.id)}" title="Modifier ou supprimer ce pari">✎</button></span><span class="pz-trt">${cb ? `<i class="pz-cbt">Combiné ${cb}</i>` : '<small class="mut">simple</small>'}</span></div>`;
     };
     // tri : clic sur un titre de colonne (1er clic ↑, 2e ↓, 3e retour à l'ordre normal) — mémorisé
     const COLS = [['sport', 'SPORT'], ['heure', 'HEURE / ÉTAT'], ['match', 'MATCH'], ['pari', 'PARI'], ['cote', 'COTE'], ['mise', 'MISE'], ['etat', 'ÉTAT'], [null, 'G / P'], ['type', 'TYPE']];
@@ -1521,10 +1542,10 @@
       const clsS = x => { const b = x.it.b, m = x.it.m; return reglee(b) ? 'termines' : (m && m.st === 'in') ? 'direct' : (m && (m.done || m.st === 'post')) ? 'termines' : 'avenir'; };
       const clsC = x => x.regle ? 'termines' : x.legs.some(l => l.m && l.m.st === 'in') ? 'direct' : x.legs.every(l => reglee(l.b) || (l.m && (l.m.done || l.m.st === 'post'))) ? 'termines' : 'avenir';
       const items = [];
-      solosE.forEach(x => { const t = tOf(x.it.b, x.it.m); items.push({ kind: 's', x, cls: clsS(x), t, day: t ? parisT(t) : (x.it.b.date || ''), stake: +x.it.b.stake || 0, odds: +x.it.b.odds || 1, res: x.it.b.status === 'Won' ? 'won' : x.it.b.status === 'Lost' ? 'lost' : '', txt: (String(x.it.b.match || '') + ' ' + pAff(x.it.b)).toLowerCase() }); });
-      Ds.forEach(({ D }) => D.C.forEach(x => { const t = Math.min.apply(null, x.legs.map(l => tOf(l.b, l.m)).filter(Boolean).concat([9e15])); const tt = t === 9e15 ? 0 : t; const won = x.regle && x.legs.every(l => l.b.status === 'Won'); items.push({ kind: 'c', x, cls: clsC(x), t: tt, day: tt ? parisT(tt) : (x.jour || ''), stake: +x.stake || 0, odds: +x.odds || 1, res: x.regle ? (won ? 'won' : 'lost') : '', txt: x.legs.map(l => String(l.b.match || '') + ' ' + pAff(l.b)).join(' ').toLowerCase() }); }));
+      solosE.forEach(x => { const t = tOf(x.it.b, x.it.m); items.push({ kind: 's', x, cls: clsS(x), t, day: t ? parisT(t) : (x.it.b.date || ''), stake: +x.it.b.stake || 0, odds: +x.it.b.odds || 1, pot: (+x.it.b.stake || 0) * ((+x.it.b.odds || 1) - 1), res: x.it.b.status === 'Won' ? 'won' : x.it.b.status === 'Lost' ? 'lost' : '', txt: (String(x.it.b.match || '') + ' ' + pAff(x.it.b)).toLowerCase() }); });
+      Ds.forEach(({ D }) => D.C.forEach(x => { const t = Math.min.apply(null, x.legs.map(l => tOf(l.b, l.m)).filter(Boolean).concat([9e15])); const tt = t === 9e15 ? 0 : t; items.push({ kind: 'c', x, cls: clsC(x), t: tt, day: tt ? parisT(tt) : (x.jour || ''), stake: cMise(x), odds: +x.odds || 1, pot: cPot(x), res: x.regle ? (cWon(x) ? 'won' : 'lost') : '', txt: x.legs.map(l => String(l.b.match || '') + ' ' + pAff(l.b)).join(' ').toLowerCase() }); }));
       const lim = mpPer ? parisT(Date.now() - mpPer * 864e5) : '';
-      const profit = i => i.res === 'won' ? i.stake * (i.odds - 1) : i.res === 'lost' ? -i.stake : 0;
+      const profit = i => i.kind === 'c' && i.res ? cNet(i.x) : i.res === 'won' ? i.stake * (i.odds - 1) : i.res === 'lost' ? -i.stake : 0;
       const q = mpQ.trim().toLowerCase();
       const fil = i => (mpTy === 'tous' || (mpTy === 'solos') === (i.kind === 's')) && (!q || i.txt.includes(q));
       const eurs = n => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n).toFixed(2).replace('.', ',') + ' €';
@@ -1532,20 +1553,26 @@
       const Tm = items.filter(i => i.cls === 'termines' && i.res && (!lim || i.day >= lim)), Cb = items.filter(i => i.kind === 'c');
       // « si ça reste comme ça » : gain net des paris en direct si le score ne bouge plus
       const etatIt = i => { if (i.kind === 's') { const b = i.x.it.b; return b.status === 'Won' ? 'won' : b.status === 'Lost' ? 'lost' : (i.x.it.e || 'live'); } try { return etatCombo(i.x)[0]; } catch (er) { return 'live'; } };
-      const siReste = Lv.reduce((t, i) => { const e = etatIt(i); return t + (e === 'ok' || e === 'won' ? i.stake * (i.odds - 1) : -i.stake); }, 0);
+      const siReste = Lv.reduce((t, i) => { if (i.kind === 'c' && sysC(i.x.c)) return t + sysCalc(i.x.legs.map(l => +l.b.odds || 1), i.x.legs.map(l => l.b.status === 'Won' || l.e === 'won' || l.e === 'ok'), i.x.stake).net; const e = etatIt(i); return t + (e === 'ok' || e === 'won' ? i.pot : -i.stake); }, 0);
       const kk = (l, v, c, sub) => `<div class="pz-kc"><span>${l}</span><b class="${c || ''}">${v}</b><small>${sub || '&nbsp;'}</small></div>`;
       const kpis = `<div class="pz-kcs">${kk('BILAN DU JOUR', eurs(netJ), netJ < 0 ? 'pz-neg' : netJ > 0 ? 'pz-pos' : '', regJ.length + ' pari' + (regJ.length > 1 ? 's' : '') + ' réglé' + (regJ.length > 1 ? 's' : ''))}${kk('SI ÇA RESTE COMME ÇA', Lv.length ? eurs(siReste) : '–', siReste < 0 ? 'pz-neg' : 'pz-pos', Lv.length ? 'sur les paris en direct' : 'aucun pari en direct')}${kk('SI TOUT PASSE', eur(siTout), 'pz-pos', 'cotes nettes −' + String(RED_COLLE).replace('.', ',') + ' %')}${kk('EN ATTENTE', A.length + Lv.length, '', 'paris à venir ou en direct')}</div>`;
       const ch = (key, lab, n, cl) => `<div role="button" tabindex="0" class="pz-ch ${cl || ''}${mpSt === key ? ' on' : ''}" data-pz="mpst" data-k="${key}">${lab} ${n}</div>`;
       const fx = (g, k2, l) => `<div role="button" tabindex="0" class="pz-ch${(g === 'ty' ? mpTy : g === 'per' ? mpPer : mpRes) === k2 ? ' on' : ''}" data-pz="mpf" data-g="${g}" data-k="${k2}">${l}</div>`;
       const chipsRow = `<div class="pz-fr">${ch('tout', 'Tout', AV.length + Lv.length + A.length + Tm.length)}${ch('aval', '⚠️ À valider', AV.length, 'pz-c-o')}${ch('direct', '🔴 En direct', Lv.length, 'pz-c-r')}${ch('avenir', '⏳ À venir', A.length, 'pz-c-b')}${ch('termines', '✅ Terminés', Tm.length, 'pz-c-g')}${ch('combos', '🔀 Combinés', Cb.length, 'pz-c-v')}<span style="flex:1"></span><input id="pz-q" class="pz-search" type="search" placeholder="🔍 Chercher…" value="${esc(mpQ)}" autocomplete="off"></div>`;
-      const filtrRow = `<div class="pz-fr">${fx('ty', 'tous', 'Tous')}${fx('ty', 'solos', 'Solos')}${fx('ty', 'combos', 'Combinés')}<span style="flex:1"></span>${mpSt === 'termines' ? fx('per', 1, '24 h') + fx('per', 7, '7 jours') + fx('per', 30, '30 jours') + fx('per', 0, 'Tout') : ''}<div role="button" tabindex="0" class="pz-ch" data-pz="f" data-k="stats">📊 Stats</div>${window.innerWidth < 1100 ? '<div role="button" tabindex="0" class="pz-ch" data-pz="f" data-k="analyse">🔍 Analyseur</div>' : ''}</div>`;
+      const filtrRow = `<div class="pz-fr">${fx('ty', 'tous', 'Tous')}${fx('ty', 'solos', 'Solos')}${fx('ty', 'combos', 'Combinés')}<span style="flex:1"></span>${mpSt === 'termines' ? fx('per', 1, '24 h') + fx('per', 7, '7 jours') + fx('per', 30, '30 jours') + fx('per', 0, 'Tout') : ''}<div role="button" tabindex="0" class="pz-ch${mpSel ? ' on' : ''}" data-pz="mpsel">🔀 Faire un combiné</div><div role="button" tabindex="0" class="pz-ch" data-pz="f" data-k="stats">📊 Stats</div>${window.innerWidth < 1100 ? '<div role="button" tabindex="0" class="pz-ch" data-pz="f" data-k="analyse">🔍 Analyseur</div>' : ''}</div>`;
       X_tabs = chips => kpis + chipsRow + filtrRow.replace('<span style="flex:1"></span>', '<span style="flex:1"></span>' + (chips || '')); 
       const todayK = parisT(Date.now()), tomK = parisT(Date.now() + 864e5), yesK = parisT(Date.now() - 864e5);
       const dayLab = d => d === todayK ? 'AUJOURD\'HUI' : d === tomK ? 'DEMAIN' : d === yesK ? 'HIER' : (() => { const t = new Date(d + 'T12:00:00'); return isNaN(t) ? d : t.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase(); })();
       const legPill = le => { const [lc, lt] = PILL[le] || PILL.pre; return `<i class="pz-pl pz-pl-${lc}">${lt}</i>`; };
       const comboBlock = i => { const x = i.x; let e = 'pre', t = ''; try { [e, t] = etatCombo(x); } catch (er) {} const [pc, pt] = PILL[i.res || e] || PILL.pre; const Lt = lettre.get(String(x.c.id)) || '';
-        return `<div class="pz-cbk pz-rl pz-rl-cb"><div class="pz-cbh"><b>🔀 Combiné ${Lt}</b><span class="mut">${x.legs.length} paris</span><span style="flex:1"></span><b class="pz-tro">${cote(x.odds)}</b><span class="mut">${(+x.stake || 0).toString().replace('.', ',')} €</span><i class="pz-pl pz-pl-${pc}">${pt}</i><span class="pz-gp2"><button type="button" class="pz-gw" data-pz="cwon" data-ids="${x.legs.map(l => esc(l.b.id)).join(',')}" title="Tout le combiné est gagné (tous les paris)">G</button></span></div>${x.legs.map(l => { const lb = l.b, m = l.m, le = lb.status === 'Won' ? 'won' : lb.status === 'Lost' ? 'lost' : (l.e || 'pre'), pend = !reglee(lb); const lv = m && m.st === 'in'; const sc2 = m && (lv || m.done || m.st === 'post') && m.hs != null && m.as != null ? `${esc(m.hn)} ${+m.hs || 0} – ${+m.as || 0} ${esc(m.an)}` : esc(String(lb.match || '').replace(/\s+vs\.?\s+/i, ' – ')); let need = ''; if (m && le === 'live') { try { const n = besoin(lb, m); if (n) need = ' · ' + esc(n); } catch (er) {} }
-          return `<div class="pz-cbl"><span>${lv ? '<span class="pz-dot"></span>' : ''}${sc2}${lv && m.clk ? ' · ' + esc(m.det === 'HT' ? 'MT' : m.clk) : ''}</span><span class="mut">${esc(pAff(lb))}${need}</span>${legPill(le)}<span class="pz-gp2"><button type="button" class="pz-gw${lb.status === 'Won' ? ' on' : pend && le === 'won' ? ' sg' : ''}" data-pz="twon" data-sp="football" data-id="${esc(lb.id)}" title="Ce pari est gagné">G</button><button type="button" class="pz-gx${lb.status === 'Lost' ? ' on' : pend && le === 'lost' ? ' sg' : ''}" data-pz="tlost" data-sp="football" data-id="${esc(lb.id)}" title="Ce pari est perdu">P</button></span></div>`; }).join('')}${t ? `<div class="pz-cbl mut">${esc(t)}</div>` : ''}</div>`; };
+        const SY = sysC(x.c) && x.legs.length === 3; let sysH = '';
+        if (SY) { const u = +x.stake || 0, od = x.legs.map(l => +l.b.odds || 1), st3 = x.legs.map(l => l.b.status === 'Won' ? 'w' : l.b.status === 'Lost' ? 'l' : (l.e === 'won' ? 'w' : l.e === 'lost' ? 'l' : 'p')), fin3 = x.legs.map(l => l.b.status === 'Won' || l.b.status === 'Lost');
+          const noms = ['A', 'B', 'C'], pr = [[0, 1], [0, 2], [1, 2]];
+          sysH = '<div class="pz-sysg">' + pr.map(([a2, b2]) => { const g = u * od[a2] * od[b2]; const etat = (st3[a2] === 'l' || st3[b2] === 'l') ? 'l' : (st3[a2] === 'w' && st3[b2] === 'w') ? 'w' : 'p'; return `<div class="pz-sy pz-sy-${etat}"><b>${noms[a2]} + ${noms[b2]}</b><span>${cote(od[a2])} × ${cote(od[b2])} = ${cote(od[a2] * od[b2])}</span><span style="flex:1"></span><b>${etat === 'l' ? 'perdu' : etat === 'w' ? 'gagné · +' + eur(g - u).replace('+', '') : 'en attente · reçu ' + eur(g).replace('+', '') + ' si ça passe'}</b></div>`; }).join('') + '</div>';
+          const nl = st3.filter(z => z === 'l').length, recuPos = pr.filter(([a2, b2]) => st3[a2] !== 'l' && st3[b2] !== 'l').length;
+          sysH += `<div class="pz-cbl mut">${x.regle ? 'Reçu ' + eur(sysCalc(od, x.legs.map(l => l.b.status === 'Won'), u).recu).replace('+', '') + ' pour ' + (3 * u) + ' € misés : <b class="' + (cNet(x) < 0 ? 'pz-neg' : 'pz-pos') + '">' + eurs(cNet(x)) + '</b>' : nl >= 2 ? 'Perdu : 2 paris sur 3 ratés.' : recuPos ? 'Encore ' + recuPos + ' double' + (recuPos > 1 ? 's' : '') + ' possible' + (recuPos > 1 ? 's' : '') + ' · gain max ' + eur(sysCalc(od, [true, true, true], u).net) : ''}</div>`; }
+        return `<div class="pz-cbk pz-rl pz-rl-cb"><div class="pz-cbh"><b>🔀 ${SY ? '2 sur 3' : 'Combiné ' + Lt}</b><span class="mut">${SY ? '3 doubles' : x.legs.length + ' paris'}</span><span style="flex:1"></span>${SY ? `<b class="pz-tro">${(+x.stake || 0).toString().replace('.', ',')} € × 3</b>` : `<b class="pz-tro">${cote(x.odds)}</b><span class="mut">${(+x.stake || 0).toString().replace('.', ',')} €</span>`}<i class="pz-pl pz-pl-${pc}">${pt}</i><span class="pz-gp2"><button type="button" class="pz-gw" data-pz="cwon" data-ids="${x.legs.map(l => esc(l.b.id)).join(',')}" title="Tout le combiné est gagné (tous les paris)">G</button></span></div>${x.legs.map(l => { const lb = l.b, m = l.m, le = lb.status === 'Won' ? 'won' : lb.status === 'Lost' ? 'lost' : (l.e || 'pre'), pend = !reglee(lb); const lv = m && m.st === 'in'; const sc2 = m && (lv || m.done || m.st === 'post') && m.hs != null && m.as != null ? `${esc(m.hn)} ${+m.hs || 0} – ${+m.as || 0} ${esc(m.an)}` : esc(String(lb.match || '').replace(/\s+vs\.?\s+/i, ' – ')); let need = ''; if (m && le === 'live') { try { const n = besoin(lb, m); if (n) need = ' · ' + esc(n); } catch (er) {} }
+          return `<div class="pz-cbl"><span>${lv ? '<span class="pz-dot"></span>' : ''}${sc2}${lv && m.clk ? ' · ' + esc(m.det === 'HT' ? 'MT' : m.clk) : ''}</span><span class="mut">${esc(pAff(lb))}${need}</span>${legPill(le)}<span class="pz-gp2"><button type="button" class="pz-gw${lb.status === 'Won' ? ' on' : pend && le === 'won' ? ' sg' : ''}" data-pz="twon" data-sp="football" data-id="${esc(lb.id)}" title="Ce pari est gagné">G</button><button type="button" class="pz-gx${lb.status === 'Lost' ? ' on' : pend && le === 'lost' ? ' sg' : ''}" data-pz="tlost" data-sp="football" data-id="${esc(lb.id)}" title="Ce pari est perdu">P</button></span></div>`; }).join('')}${SY ? sysH : (t ? `<div class="pz-cbl mut">${esc(t)}</div>` : '')}</div>`; };
       const rowOf = i => i.kind === 's' ? ligne(i.x) : comboBlock(i);
       const lignes = (arr, groupe, desc) => {
         arr = arr.filter(fil).slice().sort((a2, b2) => desc ? b2.t - a2.t : a2.t - b2.t);
@@ -1566,7 +1593,7 @@
       if (mpSt === 'combos') L = sect('v', '🔀 COMBINÉS', Cb.filter(i => i.cls !== 'termines'), 'en cours', false, false) + sect('g', '✅ COMBINÉS TERMINÉS', Cb.filter(i => i.cls === 'termines' && (!i.res || !lim || i.day >= lim)), 'sur la période', true, true);
       else L = (S('aval') ? sect('o', '⚠️ À VALIDER', AV, 'matchs finis : G (gagné) ou P (perdu) — la bonne réponse est déjà en plein', false, true, '<button data-pz="regleall">✓ Tout valider d\'un coup</button>') : '')
         + (S('direct') ? sect('r', '🔴 EN DIRECT', Lv, Lv.length ? 'si ça reste comme ça : ' + eurs(siReste) : '', false, false) : '')
-        + (S('avenir') ? sect('b', '⏳ À VENIR', A, 'mise ' + A.reduce((t, i) => t + i.stake, 0).toFixed(0) + ' € · gain possible ' + A.reduce((t, i) => t + i.stake * (i.odds - 1), 0).toFixed(2).replace('.', ',') + ' €', true, false) : '')
+        + (S('avenir') ? sect('b', '⏳ À VENIR', A, 'mise ' + A.reduce((t, i) => t + i.stake, 0).toFixed(0) + ' € · gain possible ' + A.reduce((t, i) => t + i.pot, 0).toFixed(2).replace('.', ',') + ' €', true, false) : '')
         + (S('termines') ? sect('g', '✅ TERMINÉS', Tm.filter(i => mpRes === 'tous' || mpSt !== 'termines' || i.res === mpRes), eurs(Tm.reduce((t, i) => t + profit(i), 0)) + ' sur la période', true, true, '', tout ? 5 : 0) : '');
       const vide = 'Aucun pari à afficher ici.';
       // colonne de droite : combinés par sport + réussite 30 jours
@@ -1599,7 +1626,7 @@
   // Éléments réglés (combinés + paris simples), du plus ancien au plus récent
   function elements(D) {
     const out = [];
-    D.C.filter(x => x.regle).forEach(x => { const won = x.legs.every(l => l.b.status === 'Won'); out.push({ t: 'C', date: x.jour || '', id: +x.c.id || 0, stake: x.stake, odds: x.odds, won, profit: won ? x.stake * (x.odds - 1) : -x.stake, legs: x.legs.map(l => l.b) }); });
+    D.C.filter(x => x.regle).forEach(x => { const won = cWon(x); out.push({ t: 'C', date: x.jour || '', id: +x.c.id || 0, stake: cMise(x), odds: x.odds, won, profit: cNet(x), legs: x.legs.map(l => l.b) }); });
     D.solos.filter(s => s.b.status === 'Won' || s.b.status === 'Lost').forEach(s => { const won = s.b.status === 'Won', st = +s.b.stake || 0, od = +s.b.odds || 1; out.push({ t: 'S', date: s.b.date || '', id: +s.b.id || 0, stake: st, odds: od, won, profit: won ? st * (od - 1) : -st, legs: [s.b] }); });
     return out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id);
   }
@@ -2137,7 +2164,7 @@
     const okD = d => !!d && (!mn || d >= mn) && (!mx || d <= mx), okS = s => !!EH.st[(s === 'Won' || s === 'Lost' || s === 'Pending') ? s : 'Autre'];
     const S = lireN(), sp = SP(), bets = S[sp].filter(b => okD(String(b.date || '').slice(0, 10)) && okS(b.status)).sort((a, b) => String(a.date).localeCompare(String(b.date)) || (+a.id || 0) - (+b.id || 0));
     const parId = new Map(S[sp].map(b => [String(b.id), b]));
-    const combos = EH.combos ? S.combos[sp].map(c => { const legs = (c.legIds || []).map(i => parId.get(String(i))).filter(Boolean), status = legs.some(l => l.status === 'Lost') ? 'Lost' : legs.length && legs.every(l => l.status === 'Won') ? 'Won' : 'Pending', odds = legs.reduce((p, l) => p * (+l.odds || 1), 1), stake = +c.stake || 0; return { c, legs, date: legs.reduce((m, l) => (l.date && l.date > m ? String(l.date).slice(0, 10) : m), ''), status, odds, stake, profit: status === 'Won' ? stake * (odds - 1) : status === 'Lost' ? -stake : 0 }; }).filter(r => r.legs.length && okD(r.date) && okS(r.status)).sort((a, b) => a.date.localeCompare(b.date)) : [];
+    const combos = EH.combos ? S.combos[sp].map(c => { const legs = (c.legIds || []).map(i => parId.get(String(i))).filter(Boolean), R_ = cRaw(c, legs), status = R_.status, odds = R_.odds, stake = R_.stake; return { c, legs, date: legs.reduce((m, l) => (l.date && l.date > m ? String(l.date).slice(0, 10) : m), ''), status, odds, stake, profit: R_.profit }; }).filter(r => r.legs.length && okD(r.date) && okS(r.status)).sort((a, b) => a.date.localeCompare(b.date)) : [];
     return { bets, combos, sp };
   }
   const ehLib = s => (s === 'Won' ? 'Gagné' : s === 'Lost' ? 'Perdu' : s === 'Pending' ? 'En cours' : 'Annulé'), r2 = v => Math.round(v * 100) / 100;
@@ -2189,7 +2216,7 @@
     const sp = SP(), S = lireN(), L = S[sp] || [], auj = jour(), parId = new Map(L.map(b => [String(b.id), b]));
     const g = b => stGain(b), net = L.filter(stReg).reduce((s, b) => s + g(b), 0);
     let pj = 0; L.forEach(b => { if (b.date === auj && stReg(b)) pj += g(b); });
-    let pc = 0, netC = 0; (S.combos[sp] || []).forEach(c => { const legs = (c.legIds || []).map(i => parId.get(String(i))).filter(Boolean); if (!legs.length) return; const st = legs.some(l => l.status === 'Lost') ? 'Lost' : legs.every(l => l.status === 'Won') ? 'Won' : 'P', od = legs.reduce((p, l) => p * (+l.odds || 1), 1), k = +c.stake || 0, v = st === 'Won' ? k * (od - 1) : st === 'Lost' ? -k : 0; netC += v; const d = legs.reduce((m, l) => (l.date > m ? l.date : m), ''); if (d === auj) pc += v; });
+    let pc = 0, netC = 0; (S.combos[sp] || []).forEach(c => { const legs = (c.legIds || []).map(i => parId.get(String(i))).filter(Boolean); if (!legs.length) return; const R_ = cRaw(c, legs), v = R_.profit; netC += v; const d = legs.reduce((m, l) => (l.date > m ? l.date : m), ''); if (d === auj) pc += v; });
     const live = D.C.reduce((n, x) => n + x.legs.filter(l => l.m && l.m.st === 'in' && l.b.status === 'Pending').length, 0) + D.ouvertsS.filter(s => s.m && s.m.st === 'in').length;
     const barre = `<div class="pz-imp">${[['Bilan du jour · paris', pj], ['Bilan du jour · combinés', pc]].map(([l, v]) => `<div><span>${l}</span><b class="${stCls(v)}">${eur(v)}</b></div>`).join('')}${live ? `<div class="pz-livek"><span>En direct</span><b>🔴 ${live}</b></div>` : ''}</div>`;
     // projection : ce que rapportent les paris en attente s'ils passent, jour par jour
@@ -2455,6 +2482,7 @@
   .pz-sec .pz-tr{background:var(--card);margin:6px 8px;border-radius:12px;border-top:0}.pz-sec .pz-cbk{background:var(--card);margin:6px 8px;border-radius:12px;border-top:0}.pz-more{text-align:center;font-size:13px;font-weight:700;color:var(--sc);padding:8px;cursor:pointer}
   .pz-gp2 .pz-gw.sg{background:var(--ok)!important;color:#fff!important}.pz-gp2 .pz-gx.sg{background:var(--bad)!important;color:#fff!important}
   .pz-c-o:not(.on){background:#fdf1d8;color:#b36b00}.pz-c-r:not(.on){background:#fdecea;color:#b3261e}.pz-c-b:not(.on){background:#e4eefc;color:#2f6fd6}.pz-c-g:not(.on){background:#e3f4e8;color:#147a30}.pz-c-v:not(.on){background:#efe8fb;color:#7a4fd3}
+  .pz-cki{width:20px;height:20px;accent-color:#1f9d44}.pz-sysg{display:flex;flex-direction:column;gap:4px;margin:6px 0 2px}.pz-sy{display:flex;align-items:center;gap:10px;padding:5px 10px;border-radius:8px;font-size:12.5px;background:#fdf1d8}.pz-sy>b:first-child{width:56px}.pz-sy-w{background:#e3f4e8}.pz-sy-w b:last-child{color:#147a30}.pz-sy-l{background:#fdecea}.pz-sy-l b:last-child{color:#b3261e}.pz-sy-p b:last-child{color:#b36b00}#pz-ct{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit}
   .pz-tr{display:grid;grid-template-columns:70px 104px minmax(120px,1.4fr) minmax(90px,1.2fr) 46px 48px 88px 90px 72px;gap:8px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);cursor:pointer;font-size:13px}
   .pz-tr:hover{background:color-mix(in srgb,var(--ok) 6%,transparent)}.pz-th{cursor:pointer;user-select:none;white-space:nowrap}.pz-th:hover{color:var(--txt,#111)}.pz-trh{cursor:default;font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--mut);background:var(--field);border-top:0}.pz-trh:hover{background:var(--field)}
   .pz-trc{grid-template-columns:90px 1fr auto}.pz-trm,.pz-trp{min-width:0;overflow:hidden;text-overflow:ellipsis}.pz-tro{text-align:right}.pz-trs{text-align:right}
@@ -2537,6 +2565,7 @@
       e.preventDefault(); e.stopImmediatePropagation();
       if (k === 'open') { window.__pzVue = true; decorer(); window.scrollTo(0, 0); }
       else if (k === 'f') { filtre = z.dataset.k; decorer(); }
+      else if (k === 'mpsel') { mpSel = !mpSel; if (!mpSel) sel.clear(); decorer(); }
       else if (k === 'mpmore') { mpMore = !mpMore; decorer(); }
       else if (k === 'mpst') { mpSt = z.dataset.k; filtre = 'cours'; decorer(); }
       else if (k === 'mpf') { const g = z.dataset.g, kk = z.dataset.k; if (g === 'ty') mpTy = kk; else if (g === 'per') mpPer = +kk; else mpRes = kk; decorer(); }
@@ -2664,7 +2693,8 @@
       const r = AN.rows[+q[2]]; r[{ c: 'comp', k: 'marche', p: 'prono', s: 'mise' }[q[1]]] = t.value;
       if (q[1] === 'p') { const c = marcheSelonPronostic(r.marche, r.prono), sel = document.getElementById('pz-an-k-' + q[2]); if (c !== r.marche && sel && [...sel.options].some(o => o.value === c)) { r.marche = c; sel.value = c; } }
     }
-    if (t.id === 'pz-ms') { miseCombo = parseFloat(t.value) || 0; const g = document.getElementById('pz-gain'); if (g) g.textContent = 'gain possible ' + eur(miseCombo * parseFloat(g.dataset.odds)).replace('+', ''); }
+    if (t.id === 'pz-ct') { sysSel = t.value === '2/3'; const g = document.getElementById('pz-gain'); if (g) { const o = String(g.dataset.o || '').split(',').map(Number); g.dataset.sys = sysSel ? 1 : 0; g.textContent = sysSel ? sysTexte(o, miseCombo || 1) : 'gain possible ' + eur((miseCombo || 0) * parseFloat(g.dataset.odds)).replace('+', ''); } }
+    if (t.id === 'pz-ms') { miseCombo = parseFloat(t.value) || 0; const g = document.getElementById('pz-gain'); if (g) { const o = String(g.dataset.o || '').split(',').map(Number); g.textContent = g.dataset.sys === '1' ? sysTexte(o, miseCombo) : 'gain possible ' + eur(miseCombo * parseFloat(g.dataset.odds)).replace('+', ''); } }
     if (t.id === 'pz-m') {                                   // choisir un match de Statify préremplit le championnat et la date
       const x = String(t.value).toLowerCase(), m = matchs().find(q => (q.hn + ' vs ' + q.an).toLowerCase() === x);
       const box = t.closest('.pz-fm');
