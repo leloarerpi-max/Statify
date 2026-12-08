@@ -799,3 +799,7 @@ tr.chiprow td{border-top:0!important;padding-top:0!important}tr.chiprow .gt-chip
   .mxvl{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
   .mxvl-r{display:grid;grid-template-columns:70px 1fr auto;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px}.mxvl-r:last-child{border-bottom:0}.mxvl-r .t{color:var(--mut)}.mxvl-r .w{font-size:12.5px;background:var(--field,rgba(127,127,127,.1));border-radius:8px;padding:4px 10px;color:var(--mut)}
 }
+
+/* ===== Grands écrans (incurvés / ultra-larges) : on agrandit un peu et on laisse la page s'étaler ===== */
+@media (min-width:2000px){ html{zoom:1.15} main{max-width:min(2500px,100%)} }
+@media (min-width:2800px){ html{zoom:1.3} main{max-width:min(2700px,100%)} }
