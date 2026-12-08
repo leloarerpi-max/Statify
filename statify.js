@@ -2833,6 +2833,8 @@ const CLOUD_KEYS=['prono-tennis-robot','suivi-tennis-fav','suivi-euro-fav','suiv
 const KEYC='suivi-cloud';
 let cloud=loadJ(KEYC,{tok:'',gid:'',auto:false,last:0,sig:''});
 const cloudSave=()=>{ try{ localStorage.setItem(KEYC,JSON.stringify(cloud)); }catch(e){} };
+// Synchro par compte Google (Firebase) : prioritaire sur le jeton GitHub quand on est connecté
+const FBon=()=>!!(window.FBS&&window.FBS.user), cloudOn=()=>!!(cloud.tok||FBon());
 const cloudData=()=>{ const o={}; for(const k of CLOUD_KEYS){ try{ const v=k===KEY?JSON.stringify(games):k===KEYFO?JSON.stringify(foot):localStorage.getItem(k); if(v) o[k+'.json']={content:v}; }catch(e){} } return o; };
 const cloudSig=()=>{ const o=cloudData(); let n=0; for(const k in o){ const c=o[k].content; n+=c.length; for(let i=0;i<c.length;i++) n=(n*31+c.charCodeAt(i))|0; } return String(n); };
 async function cloudApi(path,opt={}){
@@ -2854,6 +2856,7 @@ async function cloudFind(force){
   return cloud.gid;
 }
 async function cloudPush(manual){
+  if(FBon()){ const files=cloudData(); if(!Object.keys(files).length) throw new Error('Rien à envoyer'); for(const [k,f] of Object.entries(files)) await FBS.setBlob('f_'+k.replace(/\.json$/,''),f.content); cloud.last=Date.now(); cloud.sig=cloudSig(); cloudSave(); return {}; }
   if(!cloud.tok) throw new Error('Ajoute d\'abord ton jeton GitHub');
   await cloudFind(!!manual);   // à la main : on vérifie qu'on écrit bien dans l'espace le plus récent
   const files=cloudData(); if(!Object.keys(files).length) throw new Error('Rien à envoyer');
@@ -2865,6 +2868,7 @@ async function cloudPush(manual){
   cloud.gid=g.id; cloud.last=Date.now(); cloud.sig=cloudSig(); cloud.remote=g.updated_at; cloudSave(); return g;
 }
 async function cloudPull(){
+  if(FBon()){ let n=0; for(const k of CLOUD_KEYS){ const c=await FBS.getBlob('f_'+k); if(!c) continue; try{ const v=JSON.parse(c); if(k===KEY||k===KEYFO){ try{ localStorage.setItem(k,c); }catch(e){ try{ localStorage.removeItem(k); }catch(x){} } try{ localStorage.setItem('suivi-ts-'+k,String(Date.now())); }catch(e){} await idbSet(k,{t:Date.now(),v}).catch(()=>{}); } else localStorage.setItem(k,c); n++; }catch(e){} } if(!n) throw new Error('Rien à récupérer : envoie d\'abord depuis l\'autre appareil'); cloud.last=Date.now(); cloud.sig=cloudSig(); cloudSave(); return n; }
   if(!cloud.tok) throw new Error('Ajoute d\'abord ton jeton GitHub');
   if(!(await cloudFind(true))) throw new Error('Rien à récupérer : envoie d\'abord depuis l\'autre appareil');
   const g=await cloudApi('/gists/'+cloud.gid); let n=0;
@@ -2892,12 +2896,14 @@ async function parisFind(force){
   if(best&&best.id!==cloud.pid){ cloud.pid=best.id; cloudSave(); }
   return cloud.pid; }
 async function parisSync(why){
-  if(!cloud.tok) return false; if(parisBusy){ parisAgain=true; return false; } parisBusy=true;
+  if(!cloudOn()) return false; if(parisBusy){ parisAgain=true; return false; } parisBusy=true;
   try{
-    await parisFind(why==='manual'||!cloud.pid);
-    let g=null; if(cloud.pid){ try{ g=await cloudApi('/gists/'+cloud.pid); }catch(e){ if(!/introuvable/.test(e.message)) throw e; cloud.pid=''; } }
+    const FB=FBon();
+    let g=null; if(!FB){ await parisFind(why==='manual'||!cloud.pid);
+    if(cloud.pid){ try{ g=await cloudApi('/gists/'+cloud.pid); }catch(e){ if(!/introuvable/.test(e.message)) throw e; cloud.pid=''; } } }
     let remote={}; const f=g&&g.files&&g.files['paris.json'];
-    if(f){ let c=f.content; if(f.truncated||c==null){ const r=await fetch(f.raw_url); c=await r.text(); } try{ remote=(JSON.parse(c)||{}).items||{}; }catch(e){ remote={}; } }
+    if(FB){ const c=await FBS.getBlob('paris'); if(c){ try{ remote=(JSON.parse(c)||{}).items||{}; }catch(e){ remote={}; } } }
+    else if(f){ let c=f.content; if(f.truncated||c==null){ const r=await fetch(f.raw_url); c=await r.text(); } try{ remote=(JSON.parse(c)||{}).items||{}; }catch(e){ remote={}; } }
     // ce qui a changé ici depuis la dernière synchro
     const now=Date.now(), S=parisRead(), items=parisItems(S), snap=loadJ(PSNAP,null), first=!snap, loc={};
     for(const k in items){ const h=parisHash(JSON.stringify(items[k])), s=snap&&snap[k]; loc[k]=first?{v:items[k],h,t:0}:(s&&!s.d&&s.h===h)?{v:items[k],h,t:s.t}:{v:items[k],h,t:now}; }
@@ -2921,7 +2927,8 @@ async function parisSync(why){
     // instantané : ce qui est maintenant synchronisé
     const ns={}; for(const k in res) ns[k]=res[k].d?{d:true,t:res[k].t}:{h:parisHash(JSON.stringify(res[k].v)),t:res[k].t}; saveJ(PSNAP,ns);
     // envoi si le cloud n'a pas déjà exactement ce résultat
-    if(JSON.stringify(res)!==JSON.stringify(remote)||!cloud.pid){
+    if(FB&&JSON.stringify(res)!==JSON.stringify(remote)) await FBS.setBlob('paris',JSON.stringify({v:1,maj:new Date().toISOString(),items:res}));
+    else if(!FB&&(JSON.stringify(res)!==JSON.stringify(remote)||!cloud.pid)){
       const files={'paris.json':{content:JSON.stringify({v:1,maj:new Date().toISOString(),items:res})}};
       if(cloud.pid) await cloudApi('/gists/'+cloud.pid,{method:'PATCH',body:JSON.stringify({files})});
       else{ const ng=await cloudApi('/gists',{method:'POST',body:JSON.stringify({description:'Statify - paris',public:false,files})}); cloud.pid=ng.id; } }
@@ -2931,10 +2938,11 @@ async function parisSync(why){
   } finally { parisBusy=false; if(parisAgain){ parisAgain=false; setTimeout(()=>parisSync('again').catch(()=>{}),1500); } }
 }
 // automatique dès qu'un jeton est enregistré : envoi ~5 s après un pari ajouté/modifié, vérification du cloud toutes les 45 s
-setInterval(()=>{ if(!cloud.tok||navigator.onLine===false||parisBusy) return; const h=parisHash(localStorage.getItem(PARIS_KEY)||''); if(parisLocalH&&h!==parisLocalH) parisSync('local').catch(()=>{}); },5000);
-setInterval(()=>{ if(cloud.tok&&!document.hidden&&navigator.onLine!==false) parisSync('poll').catch(()=>{}); },45000);
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&cloud.tok&&navigator.onLine!==false&&Date.now()-(cloud.plast||0)>15e3) parisSync('visible').catch(()=>{}); });
-setTimeout(()=>{ if(cloud.tok&&navigator.onLine!==false) parisSync('start').catch(()=>{}); },3000);
+setInterval(()=>{ if(!cloudOn()||navigator.onLine===false||parisBusy) return; const h=parisHash(localStorage.getItem(PARIS_KEY)||''); if(parisLocalH&&h!==parisLocalH) parisSync('local').catch(()=>{}); },5000);
+setInterval(()=>{ if(cloudOn()&&!document.hidden&&navigator.onLine!==false) parisSync('poll').catch(()=>{}); },45000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&cloudOn()&&navigator.onLine!==false&&Date.now()-(cloud.plast||0)>15e3) parisSync('visible').catch(()=>{}); });
+setTimeout(()=>{ if(cloudOn()&&navigator.onLine!==false) parisSync('start').catch(()=>{}); },3000);
+document.addEventListener('fbs-auth',()=>{ try{ if($('#cloud')&&$('#cloud').classList.contains('on')) cloudRender(); }catch(e){} if(FBon()&&navigator.onLine!==false) setTimeout(()=>parisSync('manual').catch(()=>{}),400); });
 function notifConfig(){
   const nba=[...new Set(nfav.nba)].filter(t=>TEAMS[t]);
   let T={}; try{ T=footIdx().T; }catch(e){}
@@ -2963,7 +2971,10 @@ async function notifSync(force){
 function cloudMsg(t,ok){ const m=$('#cloudmsg'); if(m){ m.textContent=t; m.style.color=ok?'var(--ok)':'var(--bad)'; } }
 function cloudRender(){
   const b=$('#cloudbody'), when=cloud.last?new Date(cloud.last).toLocaleString('fr-FR'):'jamais';
-  b.innerHTML=`<h2 style="margin-top:0">☁️ Cloud : téléphone et ordinateur synchronisés</h2>
+  const fbBox=(()=>{ const W=window.FBS; if(!W||!W.configured) return `<div class="card" style="margin:0 0 12px"><h3 style="margin:0 0 4px">🔑 Code de synchro (recommandé)</h3><p class="mut" style="margin:0">Pas encore configuré : crée ton projet Firebase (guide dans la conversation) et colle la configuration dans le fichier <b>firebase-config.js</b>. Ensuite tu choisis un code secret, tu le tapes une fois par appareil, et c'est tout, sans compte ni jeton GitHub.</p></div>`;
+    if(W.user) return `<div class="card" style="margin:0 0 12px"><h3 style="margin:0 0 4px">🔑 Synchro Firebase</h3><p style="margin:0 0 8px">✓ Connecté ${W.user.mode==='code'?'avec ton <b>code secret</b>':'avec <b>'+esc(W.user.email||'Google')+'</b>'}. Tes paris et tes données sont synchronisés sur tous les appareils qui utilisent le même ${W.user.mode==='code'?'code':'compte'}.</p><div class="row"><button class="sec" id="fbout">Se déconnecter</button></div></div>`;
+    return `<div class="card" style="margin:0 0 12px"><h3 style="margin:0 0 4px">🔑 Code de synchro (recommandé)</h3><p class="mut" style="margin:0 0 8px">Choisis un code secret (8 caractères minimum, que tu retiendras) et tape-le sur chaque appareil. Aucun compte. Si le téléphone oublie, tu le retapes et tout revient.</p><input id="fbcode" type="password" placeholder="Ton code secret" autocomplete="off" style="width:100%;box-sizing:border-box"><div class="row" style="margin-top:8px"><button id="fbcodego">Se connecter avec ce code</button><button class="sec" id="fbin">Ou avec Google</button></div>${W.err?`<p style="color:var(--bad);margin:6px 0 0">⚠️ ${esc(W.err)}</p>`:''}</div>`; })();
+  b.innerHTML=`<h2 style="margin-top:0">☁️ Cloud : téléphone et ordinateur synchronisés</h2>${fbBox}
   <p class="mut">Tes favoris, notes, matchs, réglages <b>et tes paris</b> sont copiés dans un espace <b>privé</b> de ton compte GitHub (un « Gist »). Sur chaque appareil : colle le même jeton.</p>
   <ol class="mut" style="padding-left:18px;margin:6px 0 10px"><li>Sur github.com : Settings → Developer settings → Personal access tokens → <i>Tokens (classic)</i> → Generate new token.</li><li>Coche seulement la case <b>gist</b>, valide, copie le jeton.</li><li>Colle-le ci-dessous. Sur le 2<sup>e</sup> appareil, colle le même jeton puis « Récupérer ».</li></ol>
   <input id="cloudtok" type="password" placeholder="Jeton GitHub (ghp_…)" value="${esc(cloud.tok)}" autocomplete="off" style="width:100%;box-sizing:border-box">
@@ -3011,8 +3022,11 @@ $('#cloud').addEventListener('click',async e=>{
     const fb=()=>{ try{ ta.focus(); ta.select(); ta.setSelectionRange(0,ta.value.length); if(document.execCommand('copy')) ok(); else if(m){ m.textContent='Sélectionne le texte et copie-le à la main.'; m.style.color='var(--bad)'; } }catch(err){ if(m){ m.textContent='Sélectionne le texte et copie-le à la main.'; m.style.color='var(--bad)'; } } };
     try{ navigator.clipboard.writeText(ta.value).then(ok,fb); }catch(err){ fb(); }
     return; }
+  if(id==='fbcodego'){ try{ await FBS.signInCode(($('#fbcode')||{}).value); }catch(err){ cloudRender(); cloudMsg('⚠️ '+err.message,false); } return; }
+  if(id==='fbin'){ try{ await FBS.signIn(); }catch(err){ cloudRender(); cloudMsg('⚠️ '+(FBS.err||err.message||'Connexion impossible'),false); } return; }
+  if(id==='fbout'){ try{ await FBS.signOut(); }catch(err){} cloudRender(); return; }
   if(id==='cloudup'||id==='clouddown'){
-    cloud.tok=($('#cloudtok').value||'').trim(); cloudSave();
+    { const tk=($('#cloudtok').value||'').trim(); if(tk){ cloud.tok=tk; cloudSave(); } }
     try{
       if(id==='cloudup'){ cloudMsg('Envoi…',true); await cloudPush(true); await parisSync('manual'); cloudMsg('✓ Envoyé. Colle le même jeton sur ton autre appareil, puis « Récupérer ».',true); }
       else{ if(!confirm('Remplacer les données de cet appareil par celles du cloud ?')) return; cloudMsg('Récupération…',true); const n=await cloudPull(); await parisSync('manual').catch(()=>{}); cloudMsg('✓ '+n+' élément(s) récupéré(s). Rechargement…',true); setTimeout(()=>location.reload(),900); }
@@ -3020,10 +3034,10 @@ $('#cloud').addEventListener('click',async e=>{
     }catch(err){ cloudMsg('⚠️ '+(err.message==='Failed to fetch'?'Pas de réseau':err.message),false); }
   }
 });
-$('#cloud').addEventListener('change',e=>{ if(e.target.id==='cloudauto'){ cloud.tok=($('#cloudtok').value||cloud.tok).trim(); cloud.auto=e.target.checked; cloudSave(); } });
+$('#cloud').addEventListener('change',e=>{ if(e.target.id==='cloudauto'){ cloud.tok=($('#cloudtok').value||cloud.tok||'').trim(); cloud.auto=e.target.checked; cloudSave(); } });
 setInterval(()=>{ if(!cloud.tok||!cloud.nid||navigator.onLine===false) return; notifSync(false).catch(()=>{}); },60000);
 setTimeout(()=>{ if(cloud.tok&&cloud.nid&&navigator.onLine!==false) notifSync(false).catch(()=>{}); },8000);
-setInterval(()=>{ if(!cloud.auto||!cloud.tok||navigator.onLine===false) return; const sg=cloudSig(); if(sg!==cloud.sig) cloudPush().catch(()=>{}); },60000);
+setInterval(()=>{ if(!cloud.auto||!cloudOn()||navigator.onLine===false) return; const sg=cloudSig(); if(sg!==cloud.sig) cloudPush().catch(()=>{}); },60000);
 document.addEventListener('keydown',e=>{
   const tag=(e.target.tagName||'').toLowerCase(), typing=tag==='input'||tag==='textarea'||tag==='select';
   if(e.key==='Escape'&&$('#gs').classList.contains('on')){ gsClose(); return; }
