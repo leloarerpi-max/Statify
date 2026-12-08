@@ -155,11 +155,12 @@
     if (reporte(m)) return 'rep';
     if (m.st === 'pre') return 'pre';
     const h = +m.hs || 0, a = +m.as || 0, t = h + a, fini = m.done || m.st === 'post';
-    const p = String(b.prono || '').toLowerCase();
+    const p = String(b.prono || '').toLowerCase().replace(/[\u00a0\u202f\u2009]/g, ' ').replace(/\s+/g, ' ').trim();
     if (estMT(b)) {
       const ht = scoreMT(m); if (!ht) return fini ? 'end' : 'live';
       const hh = ht.h, aa = ht.a, tt = hh + aa; let bon = null, acq = false, y;
-      if (/deux|btts|both/.test(p)) { bon = hh > 0 && aa > 0; acq = bon; }
+      if (/ne marque pas|pas de but|btts\s*[-:]?\s*(non|no)\b/.test(p)) { bon = !(hh > 0 && aa > 0); }
+      else if (/deux|btts|both/.test(p)) { bon = hh > 0 && aa > 0; acq = bon; }
       else if ((y = p.match(/(?:plus de|over|\+)\s*(\d+(?:[.,]\d+)?)/))) { bon = tt > parseFloat(y[1].replace(',', '.')); acq = bon; }
       else if ((y = p.match(/(?:moins de|under)\s*(\d+(?:[.,]\d+)?)/))) bon = tt < parseFloat(y[1].replace(',', '.'));
       else { const [dom, ext] = cote2(p, m.hn, m.an); if (/nul|draw/.test(p) && !dom && !ext) bon = hh === aa; else if (dom) bon = hh > aa; else if (ext) bon = aa > hh; }
@@ -171,7 +172,7 @@
     let x;
     const dc = dcSet(p, b.market, m);
     if (dc) { const o = h > a ? 'H' : h < a ? 'A' : 'D'; bon = dc.includes(o); }
-    else if (/ne marque pas|pas de but/.test(p) && /btts|marque/.test(p + ' ' + String(b.market || '').toLowerCase())) { bon = !(h > 0 && a > 0); }
+    else if (/ne marque pas|pas de but|btts\s*[-:]?\s*(non|no)\b/.test(p) && /btts|marque/.test(p + ' ' + String(b.market || '').toLowerCase())) { bon = !(h > 0 && a > 0); }
     else if (/deux|btts|both/.test(p)) { bon = h > 0 && a > 0; acquis = bon; }
     else if ((x = p.match(/(?:plus de|over|\+)\s*(\d+(?:[.,]\d+)?)/))) { const n = parseFloat(x[1].replace(',', '.')); bon = t > n; acquis = bon; }
     else if ((x = p.match(/(?:moins de|under)\s*(\d+(?:[.,]\d+)?)/))) { const n = parseFloat(x[1].replace(',', '.')); bon = t < n; }
