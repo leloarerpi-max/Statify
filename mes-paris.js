@@ -1849,7 +1849,7 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
     const quot = `<div class="card"><h2>📅 Bilan quotidien · jour par jour</h2>${stTab(['JJ/MM/AAAA', 'Joués (G/P)', 'Gain net', 'ROI'], dLignes, 'Aucun résultat quotidien enregistré.')}</div>`;
     const mkco = `<div class="pz-grid pz-2"><div class="card"><h2>🎯 Par type de prono (marché)</h2><p class="mut pz-hint">Touche une ligne pour filtrer le bilan.</p>${stTabMap(mkMap, null, 'stmk', stMk)}</div><div class="card"><h2>💶 Par tranche de cote</h2><p class="mut pz-hint">Touche une ligne pour filtrer le bilan.</p>${stTabMap(coMap, ST_TR, 'stco', stCo)}</div></div>`;
     const equipes = `<div class="card"><h2>👥 Par équipe : où tu gagnes, où tu perds</h2><p class="mut pz-hint">Tous tes paris terminés sur les matchs de l'équipe, quel que soit le marché (3 paris minimum).</p><div class="pz-grid pz-2"><div><h3 class="pz-h3">✅ Les plus rentables</h3>${eqT(eqL.filter(e => e.profit > 0).sort((x, y) => y.profit - x.profit).slice(0, 5))}</div><div><h3 class="pz-h3">⚠️ Les pièges (les plus coûteuses)</h3>${eqT(eqL.filter(e => e.profit < 0).sort((x, y) => x.profit - y.profit).slice(0, 5))}</div></div></div>`;
-    const ONG = [['resume', 'Résumé'], ['champ', 'Championnats'], ['details', 'Détails']];
+    const ONG = [['resume', 'Résumé'], ['combos', 'Combinés'], ['champ', 'Championnats'], ['details', 'Détails']];
     if (!ONG.some(([k]) => k === stOng)) stOng = 'resume';
     const sous = `<div class="row pz-chips pz-sous">${ONG.map(([k, l]) => `<button class="${stOng === k ? '' : 'sec'} pz-ib" data-pz="stong" data-k="${k}">${l}</button>`).join('')}</div>`;
     let corps;
