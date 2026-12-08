@@ -2911,6 +2911,18 @@ function notifConfig(){
   const cfg={nba,foot:{teams:[...new Set(names)],ids:[...new Set(tids)],leagues,matches:picks},multiplex:{enabled:true,leagues:['fra.1','uefa.champions']},alerts:{kickoff:true,score:true,final:true},live:{everySeconds:15,runMinutes:9}};
   return {cfg,unk,text:JSON.stringify(cfg,null,2)};
 }
+const RBK='prono-tennis-robot';
+const robotCfg=()=>{ try{ return Object.assign({url:'',key:''},JSON.parse(localStorage.getItem(RBK)||'{}')); }catch(e){ return {url:'',key:''}; } };
+const robotSave=(url,key)=>{ try{ localStorage.setItem(RBK,JSON.stringify({url:String(url||'').trim().replace(/\/+$/,''),key:String(key||'').trim()})); }catch(e){} };
+async function robotCall(path,opt){ const R=robotCfg(); if(!R.url||!R.key) throw new Error('Renseigne d\'abord l\'adresse du robot et sa clé'); let r; try{ r=await fetch(R.url.replace(/\/+$/,'')+path,Object.assign({cache:'no-store'},opt||{},{headers:Object.assign({'x-key':R.key,'content-type':'application/json'},(opt&&opt.headers)||{})})); }catch(e){ throw new Error('Robot injoignable : vérifie l\'adresse et ta connexion'); } const j=await r.json().catch(()=>({})); if(r.status===401) throw new Error('Clé refusée : vérifie la SYNC_KEY'); if(!r.ok||j.ok===false) throw new Error(j.error||('Le robot a répondu '+r.status)); return j; }
+async function notifSync(force){
+  const n=notifConfig();
+  if(n.unk.length) throw new Error('Un club étoilé n\'est pas chargé : ouvre l\'onglet Foot, actualise (🔄), puis réessaie');
+  const core=JSON.stringify({nba:n.cfg.nba,foot:n.cfg.foot});
+  if(!force&&cloud.nsig===core) return false;
+  await robotCall('/sync',{method:'POST',body:JSON.stringify({nba:n.cfg.nba,foot:n.cfg.foot})});
+  cloud.nsig=core; cloud.nlast=Date.now(); cloudSave(); return true;
+}
 function cloudMsg(t,ok){ const m=$('#cloudmsg'); if(m){ m.textContent=t; m.style.color=ok?'var(--ok)':'var(--bad)'; } }
 function cloudRender(){
   const b=$('#cloudbody'), when=cloud.last?new Date(cloud.last).toLocaleString('fr-FR'):'jamais';
@@ -2924,6 +2936,18 @@ function cloudRender(){
   <p class="mut" style="margin:8px 0 0">Dernière synchro : ${esc(when)}</p>
   <p class="mut" style="margin:2px 0 0">🎯 Paris : synchronisés automatiquement${cloud.plast?' · dernière fois '+esc(new Date(cloud.plast).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})):''}</p>
   <p id="cloudmsg" style="margin:6px 0 0;min-height:1.3em"></p>
+  ${(()=>{ const n=notifConfig(), R=robotCfg(), none=!n.cfg.nba.length&&!n.cfg.foot.teams.length&&!n.cfg.foot.matches.length, on=!!cloud.nlast, w=cloud.nlast?new Date(cloud.nlast).toLocaleString('fr-FR'):'';
+    return `<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+  <h3 style="margin:0 0 6px">🔔 Alertes quand l'appli est fermée</h3>
+  <p class="mut" style="margin:0 0 6px">Ton robot Telegram suit tes équipes à <b style="color:#f0b010">étoile dorée</b> (<b>${n.cfg.nba.length} en NBA, ${n.cfg.foot.teams.length} en foot, ${n.cfg.foot.matches.length} match(s) choisi(s) dans le multiplex</b>).</p>
+  <input id="nurl" placeholder="Adresse du robot (https://statify-robot…workers.dev)" value="${esc(R.url)}" autocomplete="off" style="width:100%;box-sizing:border-box;margin-bottom:6px">
+  <input id="nkey" type="password" placeholder="Clé du robot (SYNC_KEY)" value="${esc(R.key)}" autocomplete="off" style="width:100%;box-sizing:border-box">
+  ${none?'<p class="mut"><b>Aucune équipe à étoile dorée pour l\'instant.</b> Touche la ☆ dorée à côté d\'une équipe ou d\'un club, puis reviens ici.</p>':''}
+  ${n.unk.length?`<p class="mut">⚠️ ${n.unk.length} club(s) à étoile dorée non chargé(s) : ouvre l'onglet Foot, actualise (🔄), puis reviens ici.</p>`:''}
+  <div class="row" style="margin:8px 0 0"><button id="nsend">🔔 ${on?'Mettre à jour maintenant':'Activer les alertes'}</button><button class="sec" id="ntest">📨 Envoyer une alerte test</button></div>
+  <div class="row" style="margin:8px 0 0"><button class="sec" id="nall">★ Tout mettre en doré</button><button class="sec" id="nnone">☆ Tout retirer</button></div>
+  <p class="mut" style="margin:6px 0 0">${on?`✓ Actif${w?' · dernier envoi : '+esc(w):''}. Ensuite c'est automatique : ajoute ou retire une ☆, et le robot suit (Statify doit être ouvert au moment où tu changes tes étoiles).`:'Colle l\'adresse et la clé de ton robot, puis touche « Activer les alertes ».'}</p>
+  <p id="nmsg" style="margin:6px 0 0;min-height:1.3em"></p>`; })()}
   <div class="row" style="justify-content:flex-end"><button class="sec" id="cloudclose">Fermer</button></div>`;
 }
 function cloudOpen(){ cloudRender(); $('#cloud').classList.add('on'); }
@@ -2931,6 +2955,20 @@ function cloudClose(){ $('#cloud').classList.remove('on'); }
 $('#btnCloud').addEventListener('click',cloudOpen);
 $('#cloud').addEventListener('click',async e=>{
   const id=e.target.id; if(id==='cloud'||id==='cloudclose'){ cloudClose(); return; }
+  if(id==='nall'||id==='nnone'){
+    let nb=0; try{ nb=Object.keys(footIdx().T).length; }catch(e){}
+    if(id==='nall'){ if(!confirm('Mettre en étoile dorée les 30 équipes NBA et '+nb+' clubs de foot ?\n\nTu recevras les notifications de TOUS leurs matchs : cela peut faire beaucoup d\'alertes par jour.')) return; nfavAll(); }
+    else { if(!confirm('Retirer toutes les étoiles dorées ? Tu ne recevras plus aucune notification (les étoiles bleues ne changent pas).')) return; nfavNone(); }
+    if(cloud.nlast) notifSync(false).catch(()=>{});
+    render(); cloudRender(); const m=$('#nmsg'); if(m){ m.textContent=id==='nall'?'✓ Tous les clubs sont en doré. Touche « Mettre à jour maintenant » pour prévenir le robot tout de suite.':'✓ Étoiles dorées retirées.'; m.style.color='var(--ok)'; }
+    return; }
+  if(id==='nsend'||id==='ntest'){
+    robotSave(($('#nurl')||{}).value,($('#nkey')||{}).value);
+    const m=$('#nmsg'), say=(t,ok)=>{ if(m){ m.textContent=t; m.style.color=ok?'var(--ok)':'var(--bad)'; } };
+    say(id==='ntest'?'Envoi du test…':'Envoi…',true);
+    try{ if(id==='ntest'){ await robotCall('/test'); say('✓ Alerte test envoyée : regarde ton téléphone.',true); } else { await notifSync(true); cloudRender(); const m2=$('#nmsg'); if(m2){ m2.textContent='✓ Alertes activées : le robot suit maintenant tes équipes étoilées.'; m2.style.color='var(--ok)'; } } }
+    catch(err){ say('⚠️ '+err.message,false); }
+    return; }
   if(id==='fbcodego'){ try{ await FBS.signInCode(($('#fbcode')||{}).value); }catch(err){ cloudRender(); cloudMsg('⚠️ '+err.message,false); } return; }
   if(id==='fbin'){ try{ await FBS.signIn(); }catch(err){ cloudRender(); cloudMsg('⚠️ '+(FBS.err||err.message||'Connexion impossible'),false); } return; }
   if(id==='fbout'){ try{ await FBS.signOut(); }catch(err){} cloudRender(); return; }
@@ -2943,6 +2981,8 @@ $('#cloud').addEventListener('click',async e=>{
   }
 });
 $('#cloud').addEventListener('change',e=>{ if(e.target.id==='cloudauto'){ cloud.auto=e.target.checked; cloudSave(); } });
+setInterval(()=>{ if(!cloud.nlast||navigator.onLine===false) return; notifSync(false).catch(()=>{}); },60000);
+setTimeout(()=>{ if(cloud.nlast&&navigator.onLine!==false) notifSync(false).catch(()=>{}); },8000);
 setInterval(()=>{ if(!cloud.auto||!cloudOn()||navigator.onLine===false) return; const sg=cloudSig(); if(sg!==cloud.sig) cloudPush().catch(()=>{}); },60000);
 document.addEventListener('keydown',e=>{
   const tag=(e.target.tagName||'').toLowerCase(), typing=tag==='input'||tag==='textarea'||tag==='select';
