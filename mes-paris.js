@@ -369,7 +369,7 @@
     const col = e => e === 'ok' || e === 'won' ? 'var(--ok)' : e === 'lost' ? 'var(--bad)' : 'var(--warn,#e0951a)', lib = e => e === 'ok' || e === 'won' ? 'passe' : e === 'lost' ? 'perdu' : 'pas encore';
     return `<div class="pz-lv"><b class="pz-lvh">● EN DIRECT</b><div class="pz-lvl">${L.map(l => `<span class="pz-lvc"><b class="pz-lvm">${esc(String(l.m.clk || l.m.det || '').replace(/\s+/g, ''))}</b><b>${esc(l.m.hn)} – ${esc(l.m.an)}</b><b>${l.m.hs}-${l.m.as}</b><i style="background:${col(l.e)}"></i><small class="mut">${esc(pAff(l.b))} · ${lib(l.e)}</small></span>`).join('')}</div><button class="sec pz-ib" data-pz="gomx">Multiplex →</button></div>`;
   }
-  const enteteParis = () => `<div class="pz-hd"><h1>Mes paris</h1><span style="flex:1"></span>${(() => { try { const n = dernierCollage().length; return n >= 2 ? `<button class="pz-gen3" data-pz="gen3" title="Propose des combinés avec les paris que tu viens de coller">⚡ Générer les combinés <b>${n}</b></button>` : ''; } catch (e) { return ''; } })()}<button class="sec pz-ib" data-pz="paste" title="Coller plusieurs paris d'un coup">📋 Coller</button><button class="pz-new" data-pz="new" title="Ajouter un pari"><span>＋</span> <i class="pz-lg">Nouveau </i>pari</button><button class="sec pz-ib pz-gear" data-pz="f" data-k="reglages" title="Réglages">⚙️</button></div>`;
+  const enteteParis = () => `<div class="pz-hd"><h1>Mes paris</h1><span style="flex:1"></span>${(() => { try { const n = Math.max(dernierCollage().length, tousAVenir().length); return n >= 2 ? `<button class="pz-gen3" data-pz="gen3" title="Propose des combinés automatiquement : tu choisis le type (double, 2 sur 3, Trixie)">⚡ Génération auto <b>${n}</b></button>` : ''; } catch (e) { return ''; } })()}<button class="sec pz-ib" data-pz="paste" title="Coller plusieurs paris d'un coup">📋 Coller</button><button class="pz-new" data-pz="new" title="Ajouter un pari"><span>＋</span> <i class="pz-lg">Nouveau </i>pari</button><button class="sec pz-ib pz-gear" data-pz="f" data-k="reglages" title="Réglages">⚙️</button></div>`;
   /* ---------- Décoration des écrans de Statify ---------- */
   function majGlobal() {
     const g = document.getElementById('pzGlobal'); if (!g) return;
@@ -522,10 +522,27 @@
   /* --- Saisie rapide : coller plusieurs paris d'un coup (même analyse que PronoTracker), avec aperçu modifiable --- */
   const LASTP = 'pz_lastpaste';
   const dernierCollage = () => { let ids = []; try { ids = JSON.parse(lsGet(LASTP) || '[]'); } catch (e) {} const S = lireN(); return (S.football || []).filter(b => ids.some(i => String(i) === String(b.id)) && (b.status === 'Pending' || !b.status) && !b.comboId); };
+  const tousAVenir = () => (lireN().football || []).filter(b => (b.status === 'Pending' || !b.status) && !b.comboId && +b.odds > 1);
+  const sourceG3 = src => src === 'paste' ? dernierCollage() : src === 'today' ? tousAVenir().filter(b => b.date === jour()) : tousAVenir();
   let COL = null;   // lignes analysées en attente de validation
   function marcheTexte(t, fb) { const P = [[/BTTS|(les\s+)?(deux|2)\s+équipes?\s+marquent/i, 'BTTS'], [/Over\/?Under/i, 'Over/Under'], [/Buteur/i, 'Buteur'], [/Mi[\s-]?Temps/i, 'Mi-Temps'], [/1N2|Résultat|Vainqueur/i, '1N2']]; if (!t) return fb; for (const [p, l] of P) if (p.test(t)) return l; return fb; }
   const recoller = s => s.replace(/(\.)([A-ZÀ-Ö])/g, '$1 $2').replace(/([a-zà-öø-ÿ])([A-ZÀ-Ö])/g, '$1 $2').replace(/([A-Za-zÀ-ÖØ-öø-ÿ])(\d)/g, '$1 $2').replace(/(\d-\d)(\d)/g, '$1 $2').replace(/\s{2,}/g, ' ').trim();
   const RED_COLLE = 4.88;   // même réduction que les cotes de l'Analyseur (cote réellement obtenue)
+  // « TRIO 1 | Rayo - Athletic Moins de 3,5 (1.27) + PSV - Atlético Moins de 3,5 (1.70) | 2.61 » : un combiné par ligne (cotes déjà nettes)
+  const MOTS_PRONO = /\s+(Moins\s+de|Plus\s+de|Over|Under|Les\s+deux|Une\s+équipe|Victoire|Nul\b|BTTS|Double\s+chance|Oui\b|Non\b)/i;
+  function jambeTrio(txt, date, mise, id) {
+    const om = txt.match(/\(\s*(\d+[.,]\d{1,2})\s*\)\s*$/); if (!om) return null;
+    const odds = parseFloat(om[1].replace(',', '.')); let t = txt.slice(0, om.index).trim();
+    const m = t.match(/^(.+?)\s+[-–]\s+(.+)$/); if (!m) return null;
+    const A = m[1].trim(), R = m[2].trim(); let B = R, prono = '';
+    const k = R.search(MOTS_PRONO);
+    if (k > 0) { B = R.slice(0, k).trim(); prono = R.slice(k).trim(); }
+    else if (R.toLowerCase().endsWith(A.toLowerCase()) && R.length > A.length) { prono = R.slice(R.length - A.length); B = R.slice(0, R.length - A.length).trim(); }
+    else { const w = R.split(/\s+/); for (let c = 1; c < w.length; c++) { const l = w.slice(0, c).join(' '), r = w.slice(c).join(' '); if (l.toLowerCase() === r.toLowerCase()) { B = l; prono = r; break; } } if (!prono && w.length > 1) { B = w.slice(0, -1).join(' '); prono = w[w.length - 1]; } }
+    if (!B || !prono) return null;
+    const total = /plus\s+de|moins\s+de|over|under/i.test(prono);
+    return { id, date, match: A + ' vs ' + B, comp: 'Autre', market: /buts?|plus\s+de|moins\s+de|over|under/i.test(prono) && total ? 'Over/Under' : /deux\s+équipes|btts|une\s+équipe/i.test(prono) ? 'BTTS' : '1N2', prono, odds, stake: mise, unres: false };
+  }
   function analyserCollage(raw, mise, existants) {
     const nm = s => String(s || '').toLowerCase().replace(/vs|-|_/g, ' ').replace(/\s+/g, ' ').trim();
     const dbl = b => existants.some(x => x.date === b.date && nm(x.match) === nm(b.match) && x.market === b.market && String(x.prono || '').toLowerCase().trim() === String(b.prono || '').toLowerCase().trim());
@@ -533,6 +550,11 @@
     const lignes = r1.replace(/(?<![\n|])(?=\d{2}[\/.-]\d{2}[\/.-]\d{4})/g, '\n').split('\n').filter(l => l.trim());
     const out = []; let dup = 0;
     lignes.forEach((line, i) => {
+      const pt = line.trim().replace(/^\|+\s*/, '').split('|').map(x => x.trim());
+      if (pt.length >= 2 && /^(TRIO|DUO|QUATUOR|COMBI(?:N[ÉE])?|TRIXIE|SYST[ÈE]ME|2\s*\/\s*3|2\s+sur\s+3)/i.test(pt[0]) && pt[1].includes('+')) {
+        const lab = pt[0].replace(/\(.*?\)/g, '').trim(), gt = /trixie/i.test(pt[0]) ? 'trixie' : /^2\s*(\/|sur)\s*3/i.test(pt[0]) ? '2/3' : '';
+        const legs = pt[1].split(/\s+\+\s+/).map((x, j) => jambeTrio(x.trim(), jour(), mise, Date.now() + i * 10 + j)).filter(Boolean);
+        legs.forEach(b => { b.type = 'Single'; b.status = 'Pending'; b.grp = lab; if (gt) b.gt = gt; if (dbl(b)) { dup++; return; } out.push(b); }); return; }
       let s = line.trim().replace(/^\|+\s*/, '').replace(/\s*\|+$/, '').replace(/(\d-\d)(\d)/g, '$1 $2'); if (!s) return;
       let date = jour(); const dm = s.match(/^(\d{2}[\/.-]\d{2}[\/.-]\d{4})/); if (dm) { const p = dm[1].split(/[\/.-]/); date = p[2] + '-' + p[1] + '-' + p[0]; s = s.replace(dm[0], '').trim(); }
       // cote : réduite de 4,88 % comme dans l'Analyseur ; « net » à la fin = cote déjà réduite (lignes copiées depuis l'Analyseur)
@@ -571,9 +593,9 @@
   }
   function vueApercu(dup) {
     const mk = marches();
-    ov(`<div class="pz-fm pz-col"><h3>📋 Vérifie avant d'ajouter</h3><p class="mut" style="margin:0">${COL.length} pari(s) analysé(s). Corrige si besoin, décoche ceux à ignorer.${dup ? ` <b>${dup} doublon(s) déjà présent(s) ont été ignorés.</b>` : ''}</p>
+    ov(`<div class="pz-fm pz-col"><h3>📋 Vérifie avant d'ajouter</h3>${COL.some(b => b.grp) ? `<div class="pz-ban" style="margin:0 0 8px"><span>🔀 Combinés détectés (${new Set(COL.filter(b => b.grp).map(b => b.grp)).size}) : à la validation, les paris de chaque ligne sont regroupés. Type pour les trios :</span><select id="pz-col-tt"><option value="2/3"${(COL.tType || '2/3') === '2/3' ? ' selected' : ''}>2 sur 3</option><option value="trixie"${COL.tType === 'trixie' ? ' selected' : ''}>Trixie</option><option value="classique"${COL.tType === 'classique' ? ' selected' : ''}>Combiné classique</option><option value="none"${COL.tType === 'none' ? ' selected' : ''}>Paris simples (pas de combiné)</option></select></div>` : ''}<p class="mut" style="margin:0">${COL.length} pari(s) analysé(s). Corrige si besoin, décoche ceux à ignorer.${dup ? ` <b>${dup} doublon(s) déjà présent(s) ont été ignorés.</b>` : ''}</p>
       <div class="pz-tbw"><table class="pz-tb pz-colt"><thead><tr><th></th><th class="l">Date</th><th class="l">Match</th><th class="l">Compétition</th><th class="l">Marché</th><th class="l">Pronostic</th><th>Cote</th><th>Mise</th></tr></thead><tbody>
-      ${COL.map((b, i) => `<tr class="${b.unres ? 'pz-warn' : ''}"><td><input type="checkbox" data-pz="colinc" data-i="${i}"${b.on !== false ? ' checked' : ''}></td><td><input data-col="${i}" data-f="date" type="date" value="${esc(b.date)}"></td><td><input data-col="${i}" data-f="match" value="${esc(b.match)}"></td><td><input data-col="${i}" data-f="comp" value="${esc(b.comp)}"></td><td><select data-col="${i}" data-f="market">${(mk.includes(b.market) ? mk : mk.concat(b.market)).map(m => `<option${m === b.market ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></td><td><input data-col="${i}" data-f="prono" value="${esc(pAff(b))}"></td><td><input data-col="${i}" data-f="odds" type="number" step="0.01" value="${esc(b.odds)}" style="width:70px">${b.odds0 ? `<div class="mut" style="font-size:11px;white-space:nowrap">${String(b.odds0.toFixed(2)).replace('.', ',')} − 4,88 %</div>` : ''}</td><td><input data-col="${i}" data-f="stake" type="number" step="0.5" value="${esc(b.stake)}" style="width:60px"></td></tr>`).join('')}
+      ${COL.map((b, i) => `<tr class="${b.unres ? 'pz-warn' : ''}"><td><input type="checkbox" data-pz="colinc" data-i="${i}"${b.on !== false ? ' checked' : ''}>${b.grp ? `<small class="mut" style="display:block;white-space:nowrap">${esc(b.grp.slice(0, 12))}</small>` : ''}</td><td><input data-col="${i}" data-f="date" type="date" value="${esc(b.date)}"></td><td><input data-col="${i}" data-f="match" value="${esc(b.match)}"></td><td><input data-col="${i}" data-f="comp" value="${esc(b.comp)}"></td><td><select data-col="${i}" data-f="market">${(mk.includes(b.market) ? mk : mk.concat(b.market)).map(m => `<option${m === b.market ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></td><td><input data-col="${i}" data-f="prono" value="${esc(pAff(b))}"></td><td><input data-col="${i}" data-f="odds" type="number" step="0.01" value="${esc(b.odds)}" style="width:70px">${b.odds0 ? `<div class="mut" style="font-size:11px;white-space:nowrap">${String(b.odds0.toFixed(2)).replace('.', ',')} − 4,88 %</div>` : ''}</td><td><input data-col="${i}" data-f="stake" type="number" step="0.5" value="${esc(b.stake)}" style="width:60px"></td></tr>`).join('')}
       </tbody></table></div><p class="mut pz-hint">Les lignes en orange : marché non reconnu, à vérifier.</p>
       <div class="pz-fa"><button class="sec" data-pz="colback">← Modifier le texte</button><span style="flex:1"></span><button class="sec" data-pz="cancel">Annuler</button><button data-pz="colok">Valider et ajouter (<span id="pz-col-n">${COL.filter(b => b.on !== false).length}</span>)</button></div></div>`);
   }
@@ -585,11 +607,16 @@
     vueApercu(r.dup);
   }
   function collerValider() {
+    const tType = COL.tType || '2/3';
     const add = COL.filter(b => b.on !== false).map(b => { const x = Object.assign({}, b); delete x.on; delete x.unres; delete x.odds0; x.odds = parseFloat(String(x.odds).replace(',', '.')) || 1; x.stake = parseFloat(String(x.stake).replace(',', '.')) || 1; return x; });
     if (!add.length) return;
+    const gr = {}; add.forEach(b => { if (b.grp) (gr[b.grp] = gr[b.grp] || []).push(b); }); 
+    const combos = []; let n0 = Date.now();
+    if (tType !== 'none') Object.keys(gr).forEach(k => { const L = gr[k]; if (L.length < 2) return; const cid = n0++; L.forEach(b => { b.comboId = cid; }); const tt = L[0].gt || tType, sys = L.length === 3 && (tt === '2/3' || tt === 'trixie') ? tt : ''; combos.push(Object.assign({ id: cid, stake: L[0].stake, legIds: L.map(b => b.id), createdAt: new Date().toISOString() }, sys ? { sys } : {})); });
+    add.forEach(b => { delete b.grp; delete b.gt; });
     fermer(); COL = null;
-    try { localStorage.setItem(LASTP, JSON.stringify(add.map(b => b.id))); } catch (e) {}
-    muter(S => { add.slice().reverse().forEach(b => S[SP()].unshift(b)); }, add.length + ' pari(s) ajouté(s)' + (add.length > 1 ? ' · clique sur « ⚡ Générer les combinés »' : ''));
+    try { localStorage.setItem(LASTP, JSON.stringify(add.filter(b => !b.comboId).map(b => b.id))); } catch (e) {}
+    muter(S => { add.slice().reverse().forEach(b => S[SP()].unshift(b)); combos.forEach(c => S.combos[SP()].push(c)); }, add.length + ' pari(s) ajouté(s)' + (combos.length ? ' · ' + combos.length + ' combiné' + (combos.length > 1 ? 's' : '') + ' créé' + (combos.length > 1 ? 's' : '') : (add.length > 1 ? ' · clique sur « ⚡ Génération auto »' : '')));
   }
   // suggestions de pronostic sous le champ, d'après le match et le marché (comme PronoTracker)
   function suggestions(match, market) {
@@ -2037,9 +2064,9 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
   /* --- « Générer les combinés » : paris du dernier collage, groupes de 3, tu choisis le type --- */
   let G3 = null;
   const TYPES3 = [['classique', 'Combiné classique', 'Les paris doivent tous passer. 1 seul pari, 1 seule mise.', ''], ['2/3', '2 sur 3', '3 combinés de 2 matchs (A+B, A+C, B+C). Il suffit que 2 matchs passent. La mise est répétée 3 fois.', 'système'], ['trixie', 'Trixie', 'Comme le 2 sur 3, plus le combiné des 3 matchs. 4 paris en tout : 3 doubles + 1 triple.', 'système'], ['none', 'Pas de combiné', 'Ces paris restent des paris simples.', '']];
-  function groupes3(bets) {
-    const L = bets.slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (+a.id - +b.id)), out = [];
-    while (L.length) { const g = [L.shift()]; for (let i = 0; i < L.length && g.length < 3;) { if (g.some(x => norm(x.match) === norm(L[i].match))) i++; else g.push(L.splice(i, 1)[0]); } out.push(g); }
+  function groupes3(bets, size) {
+    size = size || 3; const L = bets.slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (+a.id - +b.id)), out = [];
+    while (L.length) { const g = [L.shift()]; for (let i = 0; i < L.length && g.length < size;) { if (g.some(x => norm(x.match) === norm(L[i].match))) i++; else g.push(L.splice(i, 1)[0]); } out.push(g); }
     return out;
   }
   function gainTxt3(g) {
@@ -2049,17 +2076,19 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
     return 'Cote ' + cote(od.reduce((p, o) => p * o, 1)) + ' · gain possible ' + eur(u * (od.reduce((p, o) => p * o, 1) - 1)).replace('+', '') + ' pour ' + u + ' €';
   }
   function vueGenerer3(keep) {
-    if (!keep || !G3) {
-      const B = dernierCollage(); if (B.length < 2) { toast('Colle d\'abord au moins 2 paris : le bouton « Générer les combinés » les prend en charge.'); return; }
+    if (!keep || !G3) { G3 = { src: dernierCollage().length >= 2 ? 'paste' : 'all', size: 3, groups: [] }; G3.regrouper = true; }
+    if (G3.regrouper) {
+      const B = sourceG3(G3.src); G3.regrouper = false;
       const mise = miseCombo != null ? miseCombo : 1;
-      G3 = { groups: groupes3(B).map(g => ({ bets: g, type: g.length === 3 ? 'classique' : g.length === 2 ? 'classique' : 'none', mise })) };
+      G3.groups = groupes3(B, G3.size).map(g => ({ bets: g, type: g.length >= 2 ? 'classique' : 'none', mise }));
     }
     const card = (g, i) => `<div class="pz-g3"><div class="pz-g3h"><b>Combiné ${String.fromCharCode(65 + i)}</b><span class="mut">${g.bets.length} pari${g.bets.length > 1 ? 's' : ''}</span></div>
       ${g.bets.map(b => `<div class="pz-g3l"><b>${esc(String(b.match || '').replace(/\s+vs\.?\s+/i, ' – '))}</b><span class="mut">${esc(pAff(b))}</span><b>${cote(b.odds)}</b><select class="pz-g3s" data-gmv="${esc(b.id)}" title="Changer ce pari de combiné">${G3.groups.map((x, j) => `<option value="${j}"${j === i ? ' selected' : ''}>${x.bets.length > 1 || j === i ? 'Combiné ' + String.fromCharCode(65 + j) : 'Seul'}</option>`).join('')}<option value="new">＋ Nouveau combiné</option></select></div>`).join('')}
-      <div class="pz-g3t">${TYPES3.filter(t => g.bets.length === 3 || t[0] === 'classique' || t[0] === 'none').filter(t => !(g.bets.length === 1 && t[0] === 'classique')).map(([k, lab, d, tag]) => `<div role="button" tabindex="0" class="pz-g3c${g.type === k ? ' on' : ''}" data-pz="gtype" data-i="${i}" data-k="${k}"><b>${lab}</b>${tag ? ` <i class="pz-g3tag">${tag}</i>` : ''}<small>${d}</small></div>`).join('')}</div>
+      <div class="pz-g3t">${TYPES3.filter(t => g.bets.length === 3 || t[0] === 'classique' || t[0] === 'none').filter(t => !(g.bets.length === 1 && t[0] === 'classique')).map(([k, lab, d, tag]) => { const co = cote(g.bets.reduce((pp, b) => pp * (+b.odds || 1), 1)); if (k === 'classique') { lab = g.bets.length === 2 ? 'Double' : g.bets.length > 3 ? 'Combiné' : 'Combiné classique'; d = 'Les ' + g.bets.length + ' paris doivent tous passer. 1 seul pari, 1 seule mise. Cote totale ' + co + '.'; } return `<div role="button" tabindex="0" class="pz-g3c${g.type === k ? ' on' : ''}" data-pz="gtype" data-i="${i}" data-k="${k}"><b>${lab}</b>${tag ? ` <i class="pz-g3tag">${tag}</i>` : ''}<small>${d}</small></div>`; }).join('')}</div>
       <div class="pz-g3m"><label>Mise ${g.type === '2/3' || g.type === 'trixie' ? '(par double)' : ''} <input type="number" step="0.5" min="0.1" inputmode="decimal" value="${esc(g.mise)}" data-gm="${i}"> €</label><span class="mut" id="pz-g3g${i}">${esc(gainTxt3(g))}</span></div></div>`;
     const nOk = G3.groups.filter(g => g.type !== 'none').length, sc0 = (document.querySelector('#pzOv .pz-fm') || {}).scrollTop || 0;
-    ov(`<div class="pz-fm pz-col"><h3>⚡ Générer les combinés</h3><p class="mut" style="margin:0 0 8px">Tes ${G3.groups.reduce((t, g) => t + g.bets.length, 0)} paris collés sont rangés par groupes de 3 (jamais deux fois le même match). Pour chaque groupe, choisis le type de combiné.</p>
+    ov(`<div class="pz-fm pz-col"><h3>⚡ Génération auto des combinés</h3><div class="row pz-chips" style="margin:0 0 6px"><span class="mut">Paris :</span>${[['paste', 'Derniers collés', dernierCollage().length], ['today', 'Aujourd\'hui', sourceG3('today').length], ['all', 'Tous à venir', tousAVenir().length]].map(([k, l, n]) => `<div role="button" tabindex="0" class="pz-ch${G3.src === k ? ' on' : ''}" data-pz="gsrc" data-k="${k}">${l} ${n}</div>`).join('')}<span class="mut" style="margin-left:10px">Par :</span>${[[3, '3 paris'], [2, '2 paris (doubles)']].map(([k, l]) => `<div role="button" tabindex="0" class="pz-ch${G3.size === k ? ' on' : ''}" data-pz="gsize" data-k="${k}">${l}</div>`).join('')}</div>
+      <p class="mut" style="margin:0 0 8px">${G3.groups.reduce((t, g) => t + g.bets.length, 0)} paris rangés automatiquement (jamais deux fois le même match). Pour chaque combiné, choisis le type, et change un pari de combiné si tu veux.</p>${G3.groups.length ? '' : '<p class="mut">Aucun pari à combiner dans cette sélection.</p>'}
       ${G3.groups.map(card).join('')}
       <div class="pz-fa"><span style="flex:1"></span><button class="sec" data-pz="cancel">Fermer</button><button data-pz="gen3ok">Créer ${nOk} combiné${nOk > 1 ? 's' : ''}</button></div></div>`);
     const fm = document.querySelector('#pzOv .pz-fm'); if (fm && sc0) fm.scrollTop = sc0;
@@ -2706,6 +2735,8 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
       else if (k === 'ogen') vueGenerateur();
       else if (k === 'gen3') vueGenerer3();
       else if (k === 'gen3ok') creerGroupes3();
+      else if (k === 'gsrc') { if (G3) { G3.src = z.dataset.k; G3.regrouper = true; vueGenerer3(true); } }
+      else if (k === 'gsize') { if (G3) { G3.size = +z.dataset.k; G3.regrouper = true; vueGenerer3(true); } }
       else if (k === 'gtype') { if (G3 && G3.groups[+z.dataset.i]) { G3.groups[+z.dataset.i].type = z.dataset.k; vueGenerer3(true); } }
       else if (k === 'genjour') vueGenerateur(z.dataset.k);
       else if (k === 'genok') { const pr = GEN.paires.filter((p, i) => GEN.on[i]); fermer(); creerPaires(GEN.sp, pr, pr.length + ' combiné(s) créé(s)'); }
@@ -2785,6 +2816,7 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
       if (q[1] === 'p') { const c = marcheSelonPronostic(r.marche, r.prono), sel = document.getElementById('pz-an-k-' + q[2]); if (c !== r.marche && sel && [...sel.options].some(o => o.value === c)) { r.marche = c; sel.value = c; } }
     }
     if (t.id === 'pz-ct') { sysSel = t.value === '2/3' || t.value === 'trixie' ? t.value : ''; const g = document.getElementById('pz-gain'); if (g) { const o = String(g.dataset.o || '').split(',').map(Number); g.dataset.sys = sysSel; g.textContent = sysSel ? sysTexte(o, miseCombo || 1, sysSel) : 'gain possible ' + eur((miseCombo || 0) * parseFloat(g.dataset.odds)).replace('+', ''); } }
+    if (t.id === 'pz-col-tt') { if (COL) COL.tType = t.value; return; }
     if (t.dataset && t.dataset.gmv !== undefined) { deplacer3(t.dataset.gmv, t.value); return; }
     if (t.dataset && t.dataset.gm !== undefined && G3) { const g = G3.groups[+t.dataset.gm]; if (g) { g.mise = parseFloat(t.value) || 0; const e = document.getElementById('pz-g3g' + t.dataset.gm); if (e) e.textContent = gainTxt3(g); } return; }
     if (t.id === 'pz-ms') { miseCombo = parseFloat(t.value) || 0; const g = document.getElementById('pz-gain'); if (g) { const o = String(g.dataset.o || '').split(',').map(Number); g.textContent = g.dataset.sys ? sysTexte(o, miseCombo, g.dataset.sys) : 'gain possible ' + eur(miseCombo * parseFloat(g.dataset.odds)).replace('+', ''); } }
