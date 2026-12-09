@@ -2109,6 +2109,24 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
     while (L.length) { const g = [L.shift()]; for (let i = 0; i < L.length && g.length < size;) { if (g.some(x => norm(x.match) === norm(L[i].match))) i++; else g.push(L.splice(i, 1)[0]); } out.push(g); }
     return out;
   }
+  // Regroupement équilibré : cotes totales proches, championnats mélangés, jamais le même match ni la même équipe dans un combiné
+  function groupesEq3(bets, size) {
+    size = size || 3; const n = bets.length; if (n < 2) return n ? [bets.slice()] : [];
+    const k = Math.max(1, Math.ceil(n / size)), base = Math.floor(n / k), extra = n % k, cap = Array.from({ length: k }, (_, i) => base + (i < extra ? 1 : 0));
+    const od = b => Math.log(Math.max(1.01, +b.odds || 1)), cmp = b => { const c = norm(b.comp || ''); return !c || c === 'autre' || c === 'non specifie' ? '' : c; }, mk = b => norm(b.market || '');
+    const teams = b => String(b.match || '').split(/\s+(?:vs\.?|–|-)\s+/i).map(norm).filter(Boolean);
+    const L = bets.slice().sort((a, b) => (+b.odds || 1) - (+a.odds || 1) || (+a.id - +b.id));
+    // 1) répartition « serpent » : les cotes fortes et faibles se partagent entre tous les combinés
+    const G = Array.from({ length: k }, () => []); let dir = 1, gi = 0;
+    L.forEach(b => { let t = 0; while (G[gi].length >= cap[gi] && t++ < 2 * k) { gi += dir; if (gi >= k || gi < 0) { dir = -dir; gi += dir; } } G[gi].push(b); gi += dir; if (gi >= k || gi < 0) { dir = -dir; gi += dir; } });
+    const conflit = g => { let c = 0; for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { if (norm(g[i].match) === norm(g[j].match)) c += 1000; else if (teams(g[i]).some(t => teams(g[j]).includes(t))) c += 1000; if (cmp(g[i]) && cmp(g[i]) === cmp(g[j])) c += 3; if (mk(g[i]) && mk(g[i]) === mk(g[j])) c += 1; } return c; };
+    const cout = () => { const P = G.map(g => g.reduce((t, b) => t + od(b), 0)), m = P.reduce((a, b) => a + b, 0) / k; return P.reduce((t, x) => t + (x - m) * (x - m), 0) * 40 + G.reduce((t, g) => t + conflit(g), 0); };
+    // 2) améliorations par échanges (déterministe)
+    let seed = (n * 2654435761) >>> 0; const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    let best = cout();
+    for (let it = 0; it < 1500 && best > 0.0001; it++) { const a = Math.floor(rnd() * k), b = Math.floor(rnd() * k); if (a === b) continue; const i = Math.floor(rnd() * G[a].length), j = Math.floor(rnd() * G[b].length); const x = G[a][i], y = G[b][j]; G[a][i] = y; G[b][j] = x; const c = cout(); if (c < best) best = c; else { G[a][i] = x; G[b][j] = y; } }
+    return G.map(g => g.slice().sort((a, b) => (+a.odds || 1) - (+b.odds || 1))).sort((a, b) => a.reduce((t, x) => t + od(x), 0) - b.reduce((t, x) => t + od(x), 0));
+  }
   function gainTxt3(g) {
     const od = g.bets.map(b => +b.odds || 1), u = +g.mise || 0;
     if (g.type === 'none') return 'Ces paris restent simples.';
@@ -2116,11 +2134,11 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
     return 'Cote ' + cote(od.reduce((p, o) => p * o, 1)) + ' · gain possible ' + eur(u * (od.reduce((p, o) => p * o, 1) - 1)).replace('+', '') + ' pour ' + u + ' €';
   }
   function vueGenerer3(keep) {
-    if (!keep || !G3) { G3 = { src: dernierCollage().length >= 2 ? 'paste' : 'all', size: 3, groups: [] }; G3.regrouper = true; }
+    if (!keep || !G3) { G3 = { src: dernierCollage().length >= 2 ? 'paste' : 'all', size: 3, mode: 'eq', groups: [] }; G3.regrouper = true; }
     if (G3.regrouper) {
       const B = sourceG3(G3.src); G3.regrouper = false;
       const mise = miseCombo != null ? miseCombo : 1;
-      G3.groups = groupes3(B, G3.size).map(g => ({ bets: g, type: g.length >= 2 ? 'classique' : 'none', mise }));
+      G3.groups = (G3.mode === 'date' ? groupes3(B, G3.size) : groupesEq3(B, G3.size)).map(g => ({ bets: g, type: g.length >= 2 ? 'classique' : 'none', mise }));
     }
     const card = (g, i) => `<div class="pz-g3"><div class="pz-g3h"><b>Combiné ${String.fromCharCode(65 + i)}</b><span class="mut">${g.bets.length} pari${g.bets.length > 1 ? 's' : ''}</span></div>
       ${g.bets.map(b => `<div class="pz-g3l"><b>${esc(String(b.match || '').replace(/\s+vs\.?\s+/i, ' – '))}</b><span class="mut">${esc(pAff(b))}</span><b>${cote(b.odds)}</b><select class="pz-g3s" data-gmv="${esc(b.id)}" title="Changer ce pari de combiné">${G3.groups.map((x, j) => `<option value="${j}"${j === i ? ' selected' : ''}>${x.bets.length > 1 || j === i ? 'Combiné ' + String.fromCharCode(65 + j) : 'Seul'}</option>`).join('')}<option value="new">＋ Nouveau combiné</option></select></div>`).join('')}
@@ -2128,7 +2146,8 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
       <div class="pz-g3m"><label>Mise ${g.type === '2/3' || g.type === 'trixie' ? '(par double)' : ''} <input type="number" step="0.5" min="0.1" inputmode="decimal" value="${esc(g.mise)}" data-gm="${i}"> €</label><span class="mut" id="pz-g3g${i}">${esc(gainTxt3(g))}</span></div></div>`;
     const nOk = G3.groups.filter(g => g.type !== 'none').length, sc0 = (document.querySelector('#pzOv .pz-fm') || {}).scrollTop || 0;
     ov(`<div class="pz-fm pz-col"><h3>⚡ Génération auto des combinés</h3><div class="row pz-chips" style="margin:0 0 6px"><span class="mut">Paris :</span>${[['paste', 'Derniers collés', dernierCollage().length], ['today', 'Aujourd\'hui', sourceG3('today').length], ['all', 'Tous à venir', tousAVenir().length]].map(([k, l, n]) => `<div role="button" tabindex="0" class="pz-ch${G3.src === k ? ' on' : ''}" data-pz="gsrc" data-k="${k}">${l} ${n}</div>`).join('')}<span class="mut" style="margin-left:10px">Par :</span>${[[3, '3 paris'], [2, '2 paris (doubles)']].map(([k, l]) => `<div role="button" tabindex="0" class="pz-ch${G3.size === k ? ' on' : ''}" data-pz="gsize" data-k="${k}">${l}</div>`).join('')}</div>
-      <p class="mut" style="margin:0 0 8px">${G3.groups.reduce((t, g) => t + g.bets.length, 0)} paris rangés automatiquement (jamais deux fois le même match). Pour chaque combiné, choisis le type, et change un pari de combiné si tu veux.</p>${G3.groups.length ? '' : '<p class="mut">Aucun pari à combiner dans cette sélection.</p>'}
+      <div class="row pz-chips" style="margin:0 0 6px"><span class="mut">Regroupement :</span>${[['eq', 'Équilibré (cotes proches, championnats mélangés)'], ['date', 'Par date']].map(([k, l]) => `<div role="button" tabindex="0" class="pz-ib${G3.mode === k ? '' : ' sec'}" data-pz="gmode" data-k="${k}">${l}</div>`).join('')}</div>
+      <p class="mut" style="margin:0 0 8px">${G3.groups.reduce((t, g) => t + g.bets.length, 0)} paris rangés automatiquement (jamais deux fois le même match, les jours peuvent se mélanger). Pour chaque combiné, choisis le type, et change un pari de combiné si tu veux.</p>${G3.groups.length ? '' : '<p class="mut">Aucun pari à combiner dans cette sélection.</p>'}
       ${G3.groups.map(card).join('')}
       <div class="pz-fa"><span style="flex:1"></span><button class="sec" data-pz="cancel">Fermer</button><button data-pz="gen3ok">Créer ${nOk} combiné${nOk > 1 ? 's' : ''}</button></div></div>`);
     const fm = document.querySelector('#pzOv .pz-fm'); if (fm && sc0) fm.scrollTop = sc0;
@@ -2782,6 +2801,7 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
       else if (k === 'gen3') vueGenerer3();
       else if (k === 'gen3ok') creerGroupes3();
       else if (k === 'gsrc') { if (G3) { G3.src = z.dataset.k; G3.regrouper = true; vueGenerer3(true); } }
+      else if (k === 'gmode') { if (G3) { G3.mode = z.dataset.k; G3.regrouper = true; vueGenerer3(true); } }
       else if (k === 'gsize') { if (G3) { G3.size = +z.dataset.k; G3.regrouper = true; vueGenerer3(true); } }
       else if (k === 'gtype') { if (G3 && G3.groups[+z.dataset.i]) { G3.groups[+z.dataset.i].type = z.dataset.k; vueGenerer3(true); } }
       else if (k === 'genjour') vueGenerateur(z.dataset.k);
