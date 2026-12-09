@@ -155,11 +155,14 @@
     if (reporte(m)) return 'rep';
     if (m.st === 'pre') return 'pre';
     const h = +m.hs || 0, a = +m.as || 0, t = h + a, fini = m.done || m.st === 'post';
-    const p = String(b.prono || '').toLowerCase().normalize('NFC').replace(/[\u00a0\u1680\u2000-\u200b\u202f\u205f\u3000\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+    const p0 = String(b.prono || '').toLowerCase().normalize('NFC').replace(/[\u00a0\u1680\u2000-\u200b\u202f\u205f\u3000\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+    const mkb = String(b.market || '').toLowerCase();
+    let p = p0;
+    if ((/btts|both teams|deux [ée]quipes|gg\b|ng\b/.test(p) || /^btts|both teams|deux [ée]quipes|btts/.test(mkb)) && p.length < 45 && !/ne marque(?:nt)? pas|pas de but/.test(p)) { if (/\b(non|no|ng)\b/.test(p)) p = 'une équipe ne marque pas'; else if (/\b(oui|yes|gg)\b/.test(p)) p = 'les deux équipes marquent'; }
     if (estMT(b)) {
       const ht = scoreMT(m); if (!ht) return fini ? 'end' : 'live';
       const hh = ht.h, aa = ht.a, tt = hh + aa; let bon = null, acq = false, y;
-      if (/ne marque pas|pas de but|btts\s*[-:]?\s*(non|no)\b/.test(p)) { bon = !(hh > 0 && aa > 0); }
+      if (/ne marque(?:nt)? pas|pas de but|btts\s*[-:]?\s*(non|no)\b/.test(p)) { bon = !(hh > 0 && aa > 0); }
       else if (/deux|btts|both/.test(p)) { bon = hh > 0 && aa > 0; acq = bon; }
       else if ((y = p.match(/(?:plus de|over|\+)\s*(\d+(?:[.,]\d+)?)/))) { bon = tt > parseFloat(y[1].replace(',', '.')); acq = bon; }
       else if ((y = p.match(/(?:moins de|under)\s*(\d+(?:[.,]\d+)?)/))) bon = tt < parseFloat(y[1].replace(',', '.'));
@@ -172,7 +175,7 @@
     let x;
     const dc = dcSet(p, b.market, m);
     if (dc) { const o = h > a ? 'H' : h < a ? 'A' : 'D'; bon = dc.includes(o); }
-    else if (/ne marque pas|pas de but|btts\s*[-:]?\s*(non|no)\b/.test(p) && /btts|marque/.test(p + ' ' + String(b.market || '').toLowerCase())) { bon = !(h > 0 && a > 0); }
+    else if (/ne marque(?:nt)? pas|pas de but|btts\s*[-:]?\s*(non|no)\b/.test(p) && /btts|marque/.test(p + ' ' + String(b.market || '').toLowerCase())) { bon = !(h > 0 && a > 0); }
     else if (/deux|btts|both/.test(p)) { bon = h > 0 && a > 0; acquis = bon; }
     else if ((x = p.match(/(?:plus de|over|\+)\s*(\d+(?:[.,]\d+)?)/))) { const n = parseFloat(x[1].replace(',', '.')); bon = t > n; acquis = bon; }
     else if ((x = p.match(/(?:moins de|under)\s*(\d+(?:[.,]\d+)?)/))) { const n = parseFloat(x[1].replace(',', '.')); bon = t < n; }
@@ -2679,7 +2682,7 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
   .pz-pl-ok,.pz-pl-win{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}.pz-pl-wt{background:color-mix(in srgb,#e0a010 20%,transparent);color:#9a6400}.pz-pl-lost{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
   .pz-etc{display:flex;align-items:center;gap:6px}.pz-gp2{display:inline-flex;gap:3px}
   .pz-pjtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px}.pz-pjr{display:grid;grid-template-columns:54px minmax(0,1.6fr) minmax(0,1.3fr) 104px 78px 28px;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:13px}.pz-pjt{font-weight:800;display:flex;align-items:center;gap:4px}.pz-pjm{font-weight:600;overflow:hidden;text-overflow:ellipsis}.pz-pjc{font-size:11.5px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#7c3aed 14%,transparent);color:#6d28d9;white-space:nowrap}.pz-pjs{background:color-mix(in srgb,var(--mut,#64748b) 14%,transparent);color:var(--mut,#64748b)}@media (max-width:700px){.pz-pjr{grid-template-columns:46px minmax(0,1fr) auto;grid-auto-flow:row}.pz-pjp{grid-column:2 / 4}}
-  .pz-cval{display:flex;justify-content:flex-end;padding:6px 8px 4px}.pz-cvb{font:inherit;font-size:13px;font-weight:800;padding:9px 16px;border-radius:12px;border:0;color:#fff;cursor:pointer;min-height:40px}.pz-cvb.w{background:#1f9d44}.pz-cvb.l{background:#d93a2c}
+  .pz-cval{display:flex;justify-content:flex-end;padding:6px 8px 4px}.pz-cvb{font:inherit;font-size:13px;font-weight:800;padding:9px 16px;border-radius:12px;border:0;color:#fff;cursor:pointer;min-height:40px}.pz-cvb.w{background:#1f9d44}.pz-cval .pz-cvb.l{background:#d93a2c!important;color:#fff!important}.pz-cval .pz-cvb.w{background:#1f9d44!important;color:#fff!important}
   .pz-lx{margin-left:6px;width:24px;height:24px;padding:0!important;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mut);cursor:pointer;font-size:12px;line-height:1}.pz-tbl .pz-lx,.pz-cbl .pz-lx{background:transparent!important;color:var(--mut,#64748b)!important;border:1px solid var(--line)!important;box-shadow:none!important}.pz-tbl .pz-lx:hover,.pz-cbl .pz-lx:hover{color:var(--bad,#dc2626)!important;border-color:var(--bad,#dc2626)!important}.pz-lx:hover{color:var(--bad);border-color:var(--bad)}.pz-dh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pz-dx{margin-left:auto;padding:4px 10px!important;font-size:12px;color:var(--bad)}
   .pz-gp2 button{width:26px;height:26px;padding:0!important;border-radius:8px!important;border:1px solid var(--line)!important;background:var(--card)!important;background-image:none!important;color:var(--mut)!important;font:inherit;font-size:12px;font-weight:800;cursor:pointer;line-height:1;box-shadow:none!important;min-height:0!important}
   .pz-gp2 .pz-gw{border-color:color-mix(in srgb,var(--ok) 55%,transparent)!important;color:var(--ok)!important;background:color-mix(in srgb,var(--ok) 10%,transparent)!important}.pz-gp2 .pz-gx{border-color:color-mix(in srgb,var(--bad) 55%,transparent)!important;color:var(--bad)!important;background:color-mix(in srgb,var(--bad) 10%,transparent)!important}.pz-gp2 .pz-ed:hover{background:var(--field)!important;color:var(--txt,#111)!important}.pz-gp2 .pz-gw:hover,.pz-gp2 .pz-gw.on{background:var(--ok)!important;border-color:var(--ok)!important;color:#fff!important}.pz-gp2 .pz-gx:hover,.pz-gp2 .pz-gx.on{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
