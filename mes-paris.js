@@ -1679,9 +1679,14 @@
       const todayK = parisT(Date.now()), tomK = parisT(Date.now() + 864e5), yesK = parisT(Date.now() - 864e5);
       const dayLab = d => d === todayK ? 'AUJOURD\'HUI' : d === tomK ? 'DEMAIN' : d === yesK ? 'HIER' : (() => { const t = new Date(d + 'T12:00:00'); return isNaN(t) ? d : t.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase(); })();
       const legPill = le => { const [lc, lt] = PILL[le] || PILL.pre; return `<i class="pz-pl pz-pl-${lc}">${lt}</i>`; };
-      const cvalH = (x, SY) => { if (SY || x.regle || !x.legs.length) return ''; const w = !!x.gagne, l = !w && !!x.perdu; if (!w && !l) return '';
-        const ids = x.legs.map(lg => String(lg.b.id) + ':' + (w || lg.b.status === 'Won' || (lg.e === 'won' && lg.b.status !== 'Lost') ? 'W' : 'L')).join(',');
-        const gain = w ? (+x.stake || 0) * ((+x.odds || 1) - 1) : -(+x.stake || 0);
+      const cvalH = (x, SY) => { if (x.regle || !x.legs.length) return '';
+        const W = lg => lg.b.status === 'Won' || (lg.b.status !== 'Lost' && lg.e === 'won'), Lo = lg => lg.b.status === 'Lost' || (lg.b.status !== 'Won' && lg.e === 'lost');
+        const nW = x.legs.filter(W).length, nL = x.legs.filter(Lo).length; let ok, gain;
+        if (SY) { if (x.legs.length !== 3) return ''; ok = (nW + nL === 3) || nL >= 2; if (!ok) return '';
+          gain = sysCalc(x.legs.map(lg => +lg.b.odds || 1), x.legs.map(W), +x.stake || 0, sysK(x.c)).net; }
+        else { if (nW === x.legs.length) gain = (+x.stake || 0) * ((+x.odds || 1) - 1); else if (nL >= 1) gain = -(+x.stake || 0); else return ''; }
+        const w = gain >= 0;
+        const ids = x.legs.map(lg => String(lg.b.id) + ':' + (W(lg) ? 'W' : 'L')).join(',');
         return `<div class="pz-cval"><button type="button" class="pz-cvb ${w ? 'w' : 'l'}" data-pz="cval" data-ids="${esc(ids)}" data-r="${w ? 'gagné' : 'perdu'}" data-g="${gain.toFixed(2)}">✓ Valider : ${w ? 'GAGNÉ' : 'PERDU'} ${eurs(gain)}</button></div>`; };
       const comboBlock = i => { const x = i.x; let e = 'pre', t = ''; try { [e, t] = etatCombo(x); } catch (er) {} const [pc, pt] = PILL[i.res || e] || PILL.pre; const Lt = lettre.get(String(x.c.id)) || '';
         const SY = sysC(x.c) && x.legs.length === 3; let sysH = '';
