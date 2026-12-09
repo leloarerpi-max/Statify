@@ -155,7 +155,7 @@
     if (reporte(m)) return 'rep';
     if (m.st === 'pre') return 'pre';
     const h = +m.hs || 0, a = +m.as || 0, t = h + a, fini = m.done || m.st === 'post';
-    const p = String(b.prono || '').toLowerCase().replace(/[\u00a0\u202f\u2009]/g, ' ').replace(/\s+/g, ' ').trim();
+    const p = String(b.prono || '').toLowerCase().normalize('NFC').replace(/[\u00a0\u1680\u2000-\u200b\u202f\u205f\u3000\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
     if (estMT(b)) {
       const ht = scoreMT(m); if (!ht) return fini ? 'end' : 'live';
       const hh = ht.h, aa = ht.a, tt = hh + aa; let bon = null, acq = false, y;
