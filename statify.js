@@ -2568,10 +2568,10 @@ function render(){
     document.body.classList.toggle('sport-foot',FT);
     document.querySelectorAll('#sportSeg button').forEach(b=>b.classList.toggle('on',b.dataset.sport===ui.sport));
     { const ICO={home:'🏠',games:'📋',matches:'📋',players:'👤',teams:'🛡️',standings:'📊',table:'📊',multi:'🔥',race:'🎯',records:'🏅',compare:'⚖️',rest:'😴',cal:'📅',studio:'🎨'}, cl=l=>l.replace(/^🔥\s*/,'');
-      const PRI=FT?['home','matches','multi','table']:(window.innerWidth>=1100?['home','games','standings']:['home','games','players','teams']), pri=TT.filter(([k])=>PRI.includes(k)), rest=TT.filter(([k])=>!PRI.includes(k)), inRest=rest.some(([k])=>k===cur);
+      const PHONE=window.innerWidth<700, PRI=FT?(PHONE?['home','matches','multi']:['home','matches','multi','table']):(window.innerWidth>=1100?['home','games','standings']:(PHONE?['home','games','standings']:['home','games','players','teams'])), pri=TT.filter(([k])=>PRI.includes(k)), rest=TT.filter(([k])=>!PRI.includes(k)), inRest=rest.some(([k])=>k===cur);
       const nLive=FT?(liveData.items||[]).filter(x=>x.k==='f'&&x.st==='in').length:0;
       const tb=([k,l])=>`<button data-act="tab" data-t="${k}" class="${cur===k?'on':''}"><i>${ICO[k]||'•'}</i><span>${esc(cl(l))}${k==='multi'&&nLive?` <b class="tabbadge">${nLive}</b>`:''}</span></button>`;
-      $('#tabs').innerHTML=pri.map(tb).join('')+`<button data-act="pronos"><i>🎯</i><span>Pronos</span></button><button data-act="tabmore" class="${inRest||ui.tabMore?'on':''}"><i>⋯</i><span>Plus</span></button>`+(ui.tabMore?`<div class="tabsheet">${rest.map(tb).join('')}</div>`:''); }
+      const pBtn=`<button data-act="pronos"><i>🎯</i><span>${PHONE?'Mes paris':'Pronos'}</span></button>`; $('#tabs').innerHTML=(PHONE?pri.slice(0,2).map(tb).join('')+pBtn+pri.slice(2).map(tb).join(''):pri.map(tb).join('')+pBtn)+`<button data-act="tabmore" class="${inRest||ui.tabMore?'on':''}"><i>⋯</i><span>Plus</span></button>`+(ui.tabMore?`<div class="tabsheet">${rest.map(tb).join('')}</div>`:''); }
     const v={home:viewHome,games:viewGames,players:viewPlayers,teams:viewTeams,standings:viewStandings,race:viewRace,records:viewRecords,compare:viewCompare,rest:viewRest,cal:viewCal,studio:()=>viewStudio('nba')}[ui.tab];
     $('#view').innerHTML=FT?viewFoot():v(S);
     try{ railsRender(FT,S); }catch(e){ console.error(e); }
