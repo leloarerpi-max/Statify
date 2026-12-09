@@ -1690,10 +1690,9 @@
       const lignes = (arr, groupe, desc) => {
         arr = arr.filter(fil).slice().sort((a2, b2) => desc ? b2.t - a2.t : a2.t - b2.t);
         if (!arr.length) return '';
-        if (ts.k) { const flat = trierPar(arr.filter(i => i.kind === 's').map(i => i.x)); return flat.map(ligne).join('') + arr.filter(i => i.kind === 'c').map(comboBlock).join(''); }
-        if (!groupe) return arr.map(rowOf).join('');
+        if (!groupe) { if (ts.k) { const flat = trierPar(arr.filter(i => i.kind === 's').map(i => i.x)); return flat.map(ligne).join('') + arr.filter(i => i.kind === 'c').map(comboBlock).join(''); } return arr.map(rowOf).join(''); }
         const gr = []; arr.forEach(i => { const g = gr.length && gr[gr.length - 1].d === i.day ? gr[gr.length - 1] : (gr.push({ d: i.day, L: [] }), gr[gr.length - 1]); g.L.push(i); });
-        return gr.map(g => { const m = g.L.reduce((t, i) => t + i.stake, 0), n = g.L.reduce((t, i) => t + profit(i), 0); const dIds = g.L.map(i => i.kind === 'c' ? 'c:' + i.x.c.id : 's:' + i.x.it.b.id).join(','); return `<div class="pz-dh"><b>${esc(dayLab(g.d))}</b><span class="mut">${g.L.length} pari${g.L.length > 1 ? 's' : ''} · mise ${m.toFixed(0)} €${g.L.some(i => i.res) ? ' · bilan <b class="' + (n < 0 ? 'pz-neg' : 'pz-pos') + '">' + eurs(n) + '</b>' : ''}</span><button type="button" class="sec pz-dx" data-pz="dayx" data-ids="${esc(dIds)}" data-lab="${esc(dayLab(g.d))}" title="Supprimer toute la journée">🗑 Supprimer la journée</button></div>${g.L.map(rowOf).join('')}`; }).join('');
+        return gr.map(g => { const m = g.L.reduce((t, i) => t + i.stake, 0), n = g.L.reduce((t, i) => t + profit(i), 0); const dIds = g.L.map(i => i.kind === 'c' ? 'c:' + i.x.c.id : 's:' + i.x.it.b.id).join(','); return `<div class="pz-dh"><b>${esc(dayLab(g.d))}</b><span class="mut">${g.L.length} ${g.L.every(i => i.kind === 'c') ? 'combiné' : 'pari'}${g.L.length > 1 ? 's' : ''} · mise ${m.toFixed(0)} €${g.L.some(i => i.res) ? ' · bilan <b class="' + (n < 0 ? 'pz-neg' : 'pz-pos') + '">' + eurs(n) + '</b>' : ''}</span><button type="button" class="sec pz-dx" data-pz="dayx" data-ids="${esc(dIds)}" data-lab="${esc(dayLab(g.d))}" title="Supprimer toute la journée">🗑 Supprimer la journée</button></div>${ts.k ? trierPar(g.L.filter(i => i.kind === 's').map(i => i.x)).map(ligne).join('') + g.L.filter(i => i.kind === 'c').map(comboBlock).join('') : g.L.map(rowOf).join('')}`; }).join('');
       };
       const sect = (cls, titre, arr, sub, groupe, desc, extra, lim2) => {
         const f = arr.filter(fil); if (!f.length) return '';
