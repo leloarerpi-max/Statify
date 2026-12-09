@@ -718,6 +718,20 @@
   function defaire(cid) {
     muter(S => { const c = S.combos[SP()].find(x => String(x.id) === String(cid)); if (!c) return; S[SP()].forEach(b => { if (String(b.comboId) === String(cid)) delete b.comboId; }); S.combos[SP()] = S.combos[SP()].filter(x => x !== c); }, 'Combiné défait : les paris redeviennent des simples');
   }
+  function supprimerJambe(id) {
+    const b0 = (lireN()[SP()] || []).find(x => String(x.id) === String(id)); if (!b0) return;
+    if (!confirm('Supprimer ce pari ?\n' + String(b0.match || '').replace(/\s+vs\s+/i, ' – ') + ' : ' + pAff(b0) + (b0.comboId ? '\n\nLe combiné continue avec les paris restants (il disparaît s\'il en reste moins de 2).' : ''))) return;
+    supprimerPari(id);
+  }
+  function supprimerJournee(ids, lab) {
+    const L = String(ids || '').split(',').filter(Boolean).map(x => [x.slice(0, 1), x.slice(2)]);
+    const S0 = lireN(), cs = (S0.combos || {})[SP()] || [], bets = S0[SP()] || [];
+    const bid = new Set(), cid = new Set();
+    L.forEach(([k, i]) => { if (k === 'c') { const c = cs.find(x => String(x.id) === i); if (c) { cid.add(String(c.id)); (c.legIds || []).forEach(l => bid.add(String(l))); } } else bid.add(i); });
+    const nb = bets.filter(b => bid.has(String(b.id))).length; if (!nb) return;
+    if (!confirm('Supprimer toute la journée « ' + String(lab || '').toLowerCase() + ' » ?\n\n' + nb + ' pari' + (nb > 1 ? 's' : '') + (cid.size ? ' et ' + cid.size + ' combiné' + (cid.size > 1 ? 's' : '') : '') + ' seront effacés.\nTu peux annuler juste après avec « Annuler ».')) return;
+    muter(S => { S[SP()] = S[SP()].filter(b => !bid.has(String(b.id))); S.combos[SP()] = S.combos[SP()].filter(c => !cid.has(String(c.id))); }, nb + ' pari' + (nb > 1 ? 's' : '') + ' supprimé' + (nb > 1 ? 's' : ''));
+  }
   function supprimerCombine(cid) {
     muter(S => { const c = S.combos[SP()].find(x => String(x.id) === String(cid)); if (!c) return; const ids = c.legIds.map(String); S[SP()] = S[SP()].filter(b => !ids.includes(String(b.id))); S.combos[SP()] = S.combos[SP()].filter(x => x !== c); }, 'Combiné et ses paris supprimés');
   }
@@ -1633,7 +1647,7 @@
           if (sysK(x.c) === 'trixie') { const gT = u * od[0] * od[1] * od[2], eT = st3.includes('l') ? 'l' : st3.every(z => z === 'w') ? 'w' : 'p'; sysH = sysH.replace(/<\/div>$/, `<div class="pz-sy pz-sy-${eT}"><b>A + B + C</b><span>triple · ${cote(od[0] * od[1] * od[2])}</span><span style="flex:1"></span><b>${eT === 'l' ? 'perdu' : eT === 'w' ? 'gagné · +' + eur(gT - u).replace('+', '') : 'en attente · reçu ' + eur(gT).replace('+', '') + ' si ça passe'}</b></div></div>`); }
           sysH += `<div class="pz-cbl mut">${x.regle ? 'Reçu ' + eur(sysCalc(od, x.legs.map(l => l.b.status === 'Won'), u, sysK(x.c)).recu).replace('+', '') + ' pour ' + (nMise(sysK(x.c)) * u) + ' € misés : <b class="' + (cNet(x) < 0 ? 'pz-neg' : 'pz-pos') + '">' + eurs(cNet(x)) + '</b>' : nl >= 2 ? 'Perdu : 2 paris sur 3 ratés.' : recuPos ? 'Encore ' + recuPos + ' double' + (recuPos > 1 ? 's' : '') + ' possible' + (recuPos > 1 ? 's' : '') + ' · gain max ' + eur(sysCalc(od, [true, true, true], u, sysK(x.c)).net) : ''}</div>`; }
         return `<div class="pz-cbk pz-rl pz-rl-cb"><div class="pz-cbh"><b>🔀 ${SY ? sysNom(sysK(x.c)) : 'Combiné ' + Lt}</b><span class="mut">${SY ? (sysK(x.c) === 'trixie' ? '3 doubles + 1 triple' : '3 doubles') : x.legs.length + ' paris'}</span><span style="flex:1"></span>${SY ? `<b class="pz-tro">${(+x.stake || 0).toString().replace('.', ',')} € × ${nMise(sysK(x.c))}</b>` : `<b class="pz-tro">${cote(x.odds)}</b><span class="mut">${(+x.stake || 0).toString().replace('.', ',')} €</span>`}<i class="pz-pl pz-pl-${pc}">${pt}</i><span class="pz-gp2"><button type="button" class="pz-gw" data-pz="cwon" data-ids="${x.legs.map(l => esc(l.b.id)).join(',')}" title="Tout le combiné est gagné (tous les paris)">G</button></span><span class="pz-i pz-cdots" role="button" tabindex="0" data-pz="menu" data-k="c${esc(x.c.id)}" title="Modifier la mise, défaire ou supprimer ce combiné">${ouvert('c' + x.c.id) ? '✕' : '⋯'}</span></div>${x.legs.map(l => { const lb = l.b, m = l.m, le = lb.status === 'Won' ? 'won' : lb.status === 'Lost' ? 'lost' : (l.e || 'pre'), pend = !reglee(lb); const lv = m && m.st === 'in'; const sc2 = m && (lv || m.done || m.st === 'post') && m.hs != null && m.as != null ? `${esc(m.hn)} ${+m.hs || 0} – ${+m.as || 0} ${esc(m.an)}${mtTag(lb, m)}` : esc(String(lb.match || '').replace(/\s+vs\.?\s+/i, ' – ')); let need = ''; if (m && le === 'live') { try { const n = besoin(lb, m); if (n) need = ' · ' + esc(n); } catch (er) {} }
-          return `<div class="pz-cbl"><span>${lv ? '<span class="pz-dot"></span>' : ''}${sc2}${lv && m.clk ? ' · ' + esc(m.det === 'HT' ? 'MT' : m.clk) : ''}</span><span class="mut">${esc(pAff(lb))}${+lb.odds > 1 ? ' · <b>' + cote(lb.odds) + '</b>' : ''}${need}</span>${legPill(le)}<span class="pz-gp2"><button type="button" class="pz-gw${lb.status === 'Won' ? ' on' : pend && le === 'won' ? ' sg' : ''}" data-pz="twon" data-sp="football" data-id="${esc(lb.id)}" title="Ce pari est gagné">G</button><button type="button" class="pz-gx${lb.status === 'Lost' ? ' on' : pend && le === 'lost' ? ' sg' : ''}" data-pz="tlost" data-sp="football" data-id="${esc(lb.id)}" title="Ce pari est perdu">P</button></span></div>`; }).join('')}${SY ? sysH : (t ? `<div class="pz-cbl mut">${esc(t)}</div>` : '')}${ouvert('c' + x.c.id) ? `<div class="pz-cf"><button class="sec pz-ib" data-pz="mcombo" data-id="${esc(x.c.id)}">✎ Mise</button><button class="sec pz-ib" data-pz="dcombo" data-id="${esc(x.c.id)}" title="Les paris redeviennent des simples">Défaire le combiné</button><button class="sec pz-ib pz-danger" data-pz="xcombo" data-id="${esc(x.c.id)}">🗑 Supprimer</button></div>` : ''}</div>`; };
+          return `<div class="pz-cbl"><span>${lv ? '<span class="pz-dot"></span>' : ''}${sc2}${lv && m.clk ? ' · ' + esc(m.det === 'HT' ? 'MT' : m.clk) : ''}</span><span class="mut">${esc(pAff(lb))}${+lb.odds > 1 ? ' · <b>' + cote(lb.odds) + '</b>' : ''}${need}</span>${legPill(le)}<span class="pz-gp2"><button type="button" class="pz-gw${lb.status === 'Won' ? ' on' : pend && le === 'won' ? ' sg' : ''}" data-pz="twon" data-sp="football" data-id="${esc(lb.id)}" title="Ce pari est gagné">G</button><button type="button" class="pz-gx${lb.status === 'Lost' ? ' on' : pend && le === 'lost' ? ' sg' : ''}" data-pz="tlost" data-sp="football" data-id="${esc(lb.id)}" title="Ce pari est perdu">P</button></span><button type="button" class="pz-lx" data-pz="legx" data-id="${esc(lb.id)}" title="Supprimer ce pari">✕</button></div>`; }).join('')}${SY ? sysH : (t ? `<div class="pz-cbl mut">${esc(t)}</div>` : '')}${ouvert('c' + x.c.id) ? `<div class="pz-cf"><button class="sec pz-ib" data-pz="mcombo" data-id="${esc(x.c.id)}">✎ Mise</button><button class="sec pz-ib" data-pz="dcombo" data-id="${esc(x.c.id)}" title="Les paris redeviennent des simples">Défaire le combiné</button><button class="sec pz-ib pz-danger" data-pz="xcombo" data-id="${esc(x.c.id)}">🗑 Supprimer</button></div>` : ''}</div>`; };
       const rowOf = i => i.kind === 's' ? ligne(i.x) : comboBlock(i);
       const lignes = (arr, groupe, desc) => {
         arr = arr.filter(fil).slice().sort((a2, b2) => desc ? b2.t - a2.t : a2.t - b2.t);
@@ -1641,7 +1655,7 @@
         if (ts.k) { const flat = trierPar(arr.filter(i => i.kind === 's').map(i => i.x)); return flat.map(ligne).join('') + arr.filter(i => i.kind === 'c').map(comboBlock).join(''); }
         if (!groupe) return arr.map(rowOf).join('');
         const gr = []; arr.forEach(i => { const g = gr.length && gr[gr.length - 1].d === i.day ? gr[gr.length - 1] : (gr.push({ d: i.day, L: [] }), gr[gr.length - 1]); g.L.push(i); });
-        return gr.map(g => { const m = g.L.reduce((t, i) => t + i.stake, 0), n = g.L.reduce((t, i) => t + profit(i), 0); return `<div class="pz-dh"><b>${esc(dayLab(g.d))}</b><span class="mut">${g.L.length} pari${g.L.length > 1 ? 's' : ''} · mise ${m.toFixed(0)} €${g.L.some(i => i.res) ? ' · bilan <b class="' + (n < 0 ? 'pz-neg' : 'pz-pos') + '">' + eurs(n) + '</b>' : ''}</span></div>${g.L.map(rowOf).join('')}`; }).join('');
+        return gr.map(g => { const m = g.L.reduce((t, i) => t + i.stake, 0), n = g.L.reduce((t, i) => t + profit(i), 0); const dIds = g.L.map(i => i.kind === 'c' ? 'c:' + i.x.c.id : 's:' + i.x.it.b.id).join(','); return `<div class="pz-dh"><b>${esc(dayLab(g.d))}</b><span class="mut">${g.L.length} pari${g.L.length > 1 ? 's' : ''} · mise ${m.toFixed(0)} €${g.L.some(i => i.res) ? ' · bilan <b class="' + (n < 0 ? 'pz-neg' : 'pz-pos') + '">' + eurs(n) + '</b>' : ''}</span><button type="button" class="sec pz-dx" data-pz="dayx" data-ids="${esc(dIds)}" data-lab="${esc(dayLab(g.d))}" title="Supprimer toute la journée">🗑 Supprimer la journée</button></div>${g.L.map(rowOf).join('')}`; }).join('');
       };
       const sect = (cls, titre, arr, sub, groupe, desc, extra, lim2) => {
         const f = arr.filter(fil); if (!f.length) return '';
@@ -1651,7 +1665,7 @@
       const netAV = '';
       const tout = mpSt === 'tout', S = k2 => tout || mpSt === k2;
       let L = '';
-      if (mpSt === 'combos') L = sect('v', '🔀 COMBINÉS', Cb.filter(i => i.cls !== 'termines'), 'en cours', false, false) + sect('g', '✅ COMBINÉS TERMINÉS', Cb.filter(i => i.cls === 'termines'), '', true, true, '', 5);
+      if (mpSt === 'combos') L = sect('v', '🔀 COMBINÉS', Cb.filter(i => i.cls !== 'termines'), 'en cours', true, false) + sect('g', '✅ COMBINÉS TERMINÉS', Cb.filter(i => i.cls === 'termines'), '', true, true, '', 5);
       else L = (S('aval') ? sect('o', '⚠️ À VALIDER', AV, 'matchs finis : G (gagné) ou P (perdu) — la bonne réponse est déjà en plein', false, true, '<button data-pz="regleall">✓ Tout valider d\'un coup</button>') : '')
         + (S('direct') ? sect('r', '🔴 EN DIRECT', Lv, Lv.length ? 'si ça reste comme ça : ' + eurs(siReste) : '', false, false) : '')
         + (S('avenir') ? sect('b', '⏳ À VENIR', A, 'mise ' + A.reduce((t, i) => t + i.stake, 0).toFixed(0) + ' € · gain possible ' + A.reduce((t, i) => t + i.pot, 0).toFixed(2).replace('.', ',') + ' €', true, false) : '')
@@ -2604,6 +2618,7 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
   .pz-pl{font-style:normal;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap;background:var(--field);color:var(--mut)}
   .pz-pl-ok,.pz-pl-win{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}.pz-pl-wt{background:color-mix(in srgb,#e0a010 20%,transparent);color:#9a6400}.pz-pl-lost{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
   .pz-etc{display:flex;align-items:center;gap:6px}.pz-gp2{display:inline-flex;gap:3px}
+  .pz-lx{margin-left:6px;width:24px;height:24px;padding:0!important;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mut);cursor:pointer;font-size:12px;line-height:1}.pz-lx:hover{color:var(--bad);border-color:var(--bad)}.pz-dh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pz-dx{margin-left:auto;padding:4px 10px!important;font-size:12px;color:var(--bad)}
   .pz-gp2 button{width:26px;height:26px;padding:0!important;border-radius:8px!important;border:1px solid var(--line)!important;background:var(--card)!important;background-image:none!important;color:var(--mut)!important;font:inherit;font-size:12px;font-weight:800;cursor:pointer;line-height:1;box-shadow:none!important;min-height:0!important}
   .pz-gp2 .pz-gw{border-color:color-mix(in srgb,var(--ok) 55%,transparent)!important;color:var(--ok)!important;background:color-mix(in srgb,var(--ok) 10%,transparent)!important}.pz-gp2 .pz-gx{border-color:color-mix(in srgb,var(--bad) 55%,transparent)!important;color:var(--bad)!important;background:color-mix(in srgb,var(--bad) 10%,transparent)!important}.pz-gp2 .pz-ed:hover{background:var(--field)!important;color:var(--txt,#111)!important}.pz-gp2 .pz-gw:hover,.pz-gp2 .pz-gw.on{background:var(--ok)!important;border-color:var(--ok)!important;color:#fff!important}.pz-gp2 .pz-gx:hover,.pz-gp2 .pz-gx.on{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
   .pz-cbt{font-style:normal;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,#2f7de1 16%,transparent);color:#2f7de1;white-space:nowrap}
@@ -2707,6 +2722,8 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
       else if (k === 'msave') enregistrerMise(id);
       else if (k === 'dcombo') defaire(id);
       else if (k === 'xcombo') supprimerCombine(id);
+      else if (k === 'legx') supprimerJambe(id);
+      else if (k === 'dayx') supprimerJournee(z.dataset.ids, z.dataset.lab);
       else if (k === 'regleall') appliquer(donnees().aRegler, false);
       else if (k === 'undo') annuler();
       else if (k === 'cbf') { cbF = z.dataset.k; cbN = 15; decorer(); }
