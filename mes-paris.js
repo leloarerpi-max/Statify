@@ -1387,8 +1387,8 @@
   const ongletsHtml = D => {
     if (mpSp === 'tous' && !mpErr && !FRAMES[filtre]) {
       if (filtre === 'analyse' && window.innerWidth >= 1100) return '';
-      const act = filtre === 'stats' ? 'stats' : filtre === 'analyse' ? 'analyse' : (filtre === 'combos' || mpSt === 'combos') ? 'combos' : 'cours';
-      const T3 = [['cours', 'Paris'], ['combos', 'Combinés'], ['stats', 'Stats']].concat(window.innerWidth < 1100 ? [['analyse', 'Analyseur']] : []);
+      const act = filtre === 'stats' ? 'stats' : filtre === 'analyse' ? 'analyse' : mpSt === 'pjour' ? 'pjour' : (filtre === 'combos' || mpSt === 'combos') ? 'combos' : 'cours';
+      const T3 = [['cours', 'Paris'], ['combos', 'Combinés'], ['pjour', 'Par jour'], ['stats', 'Stats']].concat(window.innerWidth < 1100 ? [['analyse', 'Analyseur']] : []);
       return T3.map(([k, l]) => `<div role="button" tabindex="0" class="pz-ut${act === k ? ' on' : ''}" data-pz="f" data-k="${k}">${l}${k === 'cours' && D && D.nbAttente ? ' <small>' + D.nbAttente + '</small>' : ''}</div>`).join('');
     }
     const act = filtre === 'atp' ? 'tennis' : filtre === 'sync' ? 'reglages' : filtre; return TABS.filter(([k]) => k !== 'reglages' && !(k === 'analyse' && window.innerWidth >= 1100)).map(([k, l]) => `<button class="${act === k ? '' : 'sec'}" data-pz="f" data-k="${k}">${l}${k === 'cours' && D ? ' · ' + D.nbAttente : ''}</button>`).join(''); };
@@ -1512,8 +1512,8 @@
     window.__pzFrame = false;
     if (!mpErr) mpSp = 'tous';
     // sport affiché : Tous / Foot / Basket / Tennis (les pages Analyseur et Réglages ne dépendent pas du sport)
-    const parSport = ['cours', 'hist', 'combos', 'stats'].includes(filtre), tousV = parSport && mpSp === 'tous';
-    if (tousV && filtre === 'hist') { mpSt = 'termines'; filtre = 'cours'; } else if (tousV && filtre === 'combos') { mpSt = 'combos'; filtre = 'cours'; }
+    const parSport = ['cours', 'hist', 'combos', 'stats', 'pjour'].includes(filtre), tousV = parSport && mpSp === 'tous';
+    if (tousV && filtre === 'hist') { mpSt = 'termines'; filtre = 'cours'; } else if (tousV && filtre === 'combos') { mpSt = 'combos'; filtre = 'cours'; } else if (tousV && filtre === 'pjour') { mpSt = 'pjour'; filtre = 'cours'; }
     if (parSport && (mpSp === 'basketball' || mpSp === 'tennis')) D = donnees(mpSp);
     const auto = lsGet(AUTO) === '1', T = filtre === 'tennis' ? donnees('tennis') : D;
     const ban = (filtre === 'cours' || filtre === 'hist') && !tousV && D.aRegler.length && !auto ? `<div class="pz-ban"><span>✅ ${D.aRegler.length} pari${D.aRegler.length > 1 ? 's' : ''} peu${D.aRegler.length > 1 ? 'vent' : 't'} être réglé${D.aRegler.length > 1 ? 's' : ''} d'après les scores finaux.</span><button data-pz="regleall">Tout régler</button></div>` : '';
@@ -1560,8 +1560,33 @@
     return 'Aucun combiné possible : il faut deux paris dont la cote ensemble fait entre 2,00 et 3,00' + (best ? ' (meilleure paire : ' + cote(Math.round(best * 100) / 100) + ')' : '') + '.';
   }
   let mpCb = 'tous', mpErr = false, mpSel = false, mpSt = 'tout', mpMore = false, mpQ = '', mpTy = 'tous', mpPer = 7, mpRes = 'tous';
+  // Vue « Par jour » : tous les paris en cours (solos ET paris rangés dans des combinés), classés par jour de match
+  function vuePJour(D) {
+    const par = x => new Date(x).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }), now = Date.now();
+    const tK = par(now), mK = par(now + 864e5), yK = par(now - 864e5);
+    const lab = d => d === tK ? 'AUJOURD\'HUI' : d === mK ? 'DEMAIN' : d === yK ? 'HIER' : (() => { const t = new Date(d + 'T12:00:00'); return isNaN(t) ? 'DATE INCONNUE' : t.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase(); })();
+    const PL = { won: ['win', 'gagné'], lost: ['lost', 'perdu'], ok: ['ok', 'ça passe'], live: ['wt', 'pas encore'], pre: ['pre', 'à venir'], nf: ['pre', 'à venir'], end: ['wt', 'à régler'], rep: ['wt', 'reporté'] };
+    const all = [];
+    D.solos.forEach(l => all.push({ b: l.b, m: l.m, e: l.e, cb: null }));
+    D.C.forEach(x => (x.legs || []).forEach(l => all.push({ b: l.b, m: l.m, e: l.e, cb: x })));
+    const L = all.filter(i => i.b.status === 'Pending').map(i => { const t = (i.m && i.m.d && Date.parse(i.m.d)) || Date.parse((i.b.date || '') + 'T12:00:00') || 0; return Object.assign(i, { t, hasT: !!(i.m && i.m.d && Date.parse(i.m.d)), day: t ? par(t) : (i.b.date || '') }); }).sort((a, b) => a.t - b.t);
+    if (!L.length) return '<section class="pz-tbl"><p class="mut" style="padding:14px">Aucun pari en cours.</p></section>';
+    const g = []; L.forEach(i => { const z = g.length && g[g.length - 1].d === i.day ? g[g.length - 1] : (g.push({ d: i.day, L: [] }), g[g.length - 1]); z.L.push(i); });
+    const row = i => { const b = i.b, [pc, pt] = PL[i.e] || PL.pre, tm = i.hasT ? new Date(i.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }) : '';
+      const lv = i.m && i.m.st === 'in', sc = i.m && i.m.st !== 'pre' ? ` <span class="mut">${esc(i.m.hs)}–${esc(i.m.as)}${lv && i.m.clk ? ' · ' + esc(i.m.det === 'HT' ? 'MT' : i.m.clk) : ''}</span>` : '';
+      const tag = i.cb ? `<span class="pz-pjc" title="Ce pari fait partie d'un combiné">🔗 ${sysC(i.cb.c) ? sysNom(sysK(i.cb.c)) : 'Combiné'}</span>` : '<span class="pz-pjc pz-pjs">Solo</span>';
+      return `<div class="pz-pjr"><span class="pz-pjt">${lv ? '<span class="pz-dot"></span>' : ''}${esc(tm || '–')}</span><span class="pz-pjm">${esc(String(b.match || '').replace(/\s+vs\s+/i, ' – '))}${sc}</span><span class="mut pz-pjp">${esc(pAff(b))}${+b.odds > 1 ? ' · <b>' + cote(b.odds) + '</b>' : ''}</span>${tag}<i class="pz-pl pz-pl-${pc}">${pt}</i><button type="button" class="pz-lx" data-pz="legx" data-id="${esc(b.id)}" title="Supprimer ce pari">✕</button></div>`; };
+    return `<section class="pz-tbl"><div class="pz-pjtop"><b>${L.length} pari${L.length > 1 ? 's' : ''} en cours</b><span class="mut">classés par jour de match · solos et paris de combinés</span><span style="flex:1"></span><button type="button" class="sec pz-dx" data-pz="allb" data-ids="${esc(L.map(i => i.b.id).join(','))}">🗑 Tout supprimer (${L.length})</button></div>`
+      + g.map(z => `<div class="pz-dh"><b>${esc(lab(z.d))}</b><span class="mut">${z.L.length} pari${z.L.length > 1 ? 's' : ''}</span><button type="button" class="sec pz-dx" data-pz="dayb" data-lab="${esc(lab(z.d))}" data-ids="${esc(z.L.map(i => i.b.id).join(','))}">🗑 Supprimer la journée</button></div>${z.L.map(row).join('')}`).join('') + '</section>';
+  }
+  function supprimerParis(ids, lab, tout) {
+    const set = new Set(String(ids || '').split(',').filter(Boolean)), bets = lireN()[SP()] || [], n = bets.filter(b => set.has(String(b.id))).length; if (!n) return;
+    if (!confirm((tout ? 'Supprimer TOUS les paris en cours ?' : 'Supprimer toute la journée « ' + String(lab || '').toLowerCase() + ' » ?') + '\n\n' + n + ' pari' + (n > 1 ? 's' : '') + ' (solos et paris de combinés) seront effacés. Les combinés touchés se mettent à jour ou disparaissent.\nTu peux annuler juste après avec « Annuler ».')) return;
+    muter(S => { (S[SP()] || []).filter(b => set.has(String(b.id))).forEach(b => retirerDuCombine(S, b)); S[SP()] = S[SP()].filter(b => !set.has(String(b.id))); }, n + ' pari' + (n > 1 ? 's' : '') + ' supprimé' + (n > 1 ? 's' : ''));
+  }
   function vueTous(page, Df) {
     const Ds = SPORTS_T.map(([k, emo, lab, nom]) => ({ k, emo, lab, nom, D: k === 'football' && Df ? Df : donnees(k) }));
+    if (mpSt === 'pjour') return { haut: '', corps: vuePJour(Ds.find(x => x.k === 'football').D) };
     const T = Ds.map(x => Object.assign({ x }, statsSport(x.D)));
     const tot = T.reduce((a, t) => ({ n: a.n + t.n, g: a.g + t.g, mise: a.mise + t.mise, net: a.net + t.net, att: a.att + t.att }), { n: 0, g: 0, mise: 0, net: 0, att: 0 });
     const auj = jour(), lim30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
@@ -2618,7 +2643,8 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
   .pz-pl{font-style:normal;font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap;background:var(--field);color:var(--mut)}
   .pz-pl-ok,.pz-pl-win{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}.pz-pl-wt{background:color-mix(in srgb,#e0a010 20%,transparent);color:#9a6400}.pz-pl-lost{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
   .pz-etc{display:flex;align-items:center;gap:6px}.pz-gp2{display:inline-flex;gap:3px}
-  .pz-lx{margin-left:6px;width:24px;height:24px;padding:0!important;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mut);cursor:pointer;font-size:12px;line-height:1}.pz-lx:hover{color:var(--bad);border-color:var(--bad)}.pz-dh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pz-dx{margin-left:auto;padding:4px 10px!important;font-size:12px;color:var(--bad)}
+  .pz-pjtop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px}.pz-pjr{display:grid;grid-template-columns:54px minmax(0,1.6fr) minmax(0,1.3fr) 104px 78px 28px;gap:10px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);font-size:13px}.pz-pjt{font-weight:800;display:flex;align-items:center;gap:4px}.pz-pjm{font-weight:600;overflow:hidden;text-overflow:ellipsis}.pz-pjc{font-size:11.5px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#7c3aed 14%,transparent);color:#6d28d9;white-space:nowrap}.pz-pjs{background:color-mix(in srgb,var(--mut,#64748b) 14%,transparent);color:var(--mut,#64748b)}@media (max-width:700px){.pz-pjr{grid-template-columns:46px minmax(0,1fr) auto;grid-auto-flow:row}.pz-pjp{grid-column:2 / 4}}
+  .pz-lx{margin-left:6px;width:24px;height:24px;padding:0!important;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--mut);cursor:pointer;font-size:12px;line-height:1}.pz-tbl .pz-lx,.pz-cbl .pz-lx{background:transparent!important;color:var(--mut,#64748b)!important;border:1px solid var(--line)!important;box-shadow:none!important}.pz-tbl .pz-lx:hover,.pz-cbl .pz-lx:hover{color:var(--bad,#dc2626)!important;border-color:var(--bad,#dc2626)!important}.pz-lx:hover{color:var(--bad);border-color:var(--bad)}.pz-dh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pz-dx{margin-left:auto;padding:4px 10px!important;font-size:12px;color:var(--bad)}
   .pz-gp2 button{width:26px;height:26px;padding:0!important;border-radius:8px!important;border:1px solid var(--line)!important;background:var(--card)!important;background-image:none!important;color:var(--mut)!important;font:inherit;font-size:12px;font-weight:800;cursor:pointer;line-height:1;box-shadow:none!important;min-height:0!important}
   .pz-gp2 .pz-gw{border-color:color-mix(in srgb,var(--ok) 55%,transparent)!important;color:var(--ok)!important;background:color-mix(in srgb,var(--ok) 10%,transparent)!important}.pz-gp2 .pz-gx{border-color:color-mix(in srgb,var(--bad) 55%,transparent)!important;color:var(--bad)!important;background:color-mix(in srgb,var(--bad) 10%,transparent)!important}.pz-gp2 .pz-ed:hover{background:var(--field)!important;color:var(--txt,#111)!important}.pz-gp2 .pz-gw:hover,.pz-gp2 .pz-gw.on{background:var(--ok)!important;border-color:var(--ok)!important;color:#fff!important}.pz-gp2 .pz-gx:hover,.pz-gp2 .pz-gx.on{background:var(--bad)!important;border-color:var(--bad)!important;color:#fff!important}
   .pz-cbt{font-style:normal;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,#2f7de1 16%,transparent);color:#2f7de1;white-space:nowrap}
@@ -2696,7 +2722,7 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
       if (k === 'auto') { try { localStorage.setItem(AUTO, z.checked ? '1' : '0'); } catch (x) {} const v = document.getElementById('view'); if (v) v.__pzH = null; decorer(); return; }
       e.preventDefault(); e.stopImmediatePropagation();
       if (k === 'open') { window.__pzVue = true; decorer(); window.scrollTo(0, 0); }
-      else if (k === 'f') { filtre = z.dataset.k; if (filtre === 'cours' && mpSt === 'combos') mpSt = 'tout'; if (filtre === 'cours' || filtre === 'combos') mpMore = false; decorer(); }
+      else if (k === 'f') { filtre = z.dataset.k; if (filtre === 'cours' && (mpSt === 'combos' || mpSt === 'pjour')) mpSt = 'tout'; if (filtre === 'cours' || filtre === 'combos') mpMore = false; decorer(); }
       else if (k === 'mpcb') { mpCb = z.dataset.k; decorer(); }
       else if (k === 'mpsel') { mpSel = !mpSel; if (!mpSel) sel.clear(); decorer(); }
       else if (k === 'mpmore') { mpMore = !mpMore; decorer(); }
@@ -2723,6 +2749,8 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
       else if (k === 'dcombo') defaire(id);
       else if (k === 'xcombo') supprimerCombine(id);
       else if (k === 'legx') supprimerJambe(id);
+      else if (k === 'dayb') supprimerParis(z.dataset.ids, z.dataset.lab, false);
+      else if (k === 'allb') supprimerParis(z.dataset.ids, '', true);
       else if (k === 'dayx') supprimerJournee(z.dataset.ids, z.dataset.lab);
       else if (k === 'regleall') appliquer(donnees().aRegler, false);
       else if (k === 'undo') annuler();
