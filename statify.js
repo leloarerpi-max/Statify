@@ -2857,8 +2857,9 @@ function parisItems(S){ const o={};
   [['football','f'],['tennis','t'],['basketball','b']].forEach(([sp,p])=>{ (Array.isArray(S[sp])?S[sp]:[]).forEach(b=>{ if(b&&b.id!=null) o[p+':'+b.id]=b; });
     ((S.combos&&Array.isArray(S.combos[sp]))?S.combos[sp]:[]).forEach(c=>{ if(c&&c.id!=null) o['c'+p+':'+c.id]=c; }); });
   return o; }
+let parisInfo={};
 async function parisSync(why){
-  if(!cloudOn()) return false; if(parisBusy){ parisAgain=true; return false; } parisBusy=true;
+  if(!cloudOn()){ parisInfo={err:'Synchro coupée : aucun code actif sur cet appareil',t:Date.now()}; return false; } if(parisBusy){ parisAgain=true; return false; } parisBusy=true;
   try{
     const FB=FBon();
     let remote={};
@@ -2887,10 +2888,12 @@ async function parisSync(why){
     const ns={}; for(const k in res) ns[k]=res[k].d?{d:true,t:res[k].t}:{h:parisHash(JSON.stringify(res[k].v)),t:res[k].t}; saveJ(PSNAP,ns);
     // envoi si le cloud n'a pas déjà exactement ce résultat
     if(FB&&JSON.stringify(res)!==JSON.stringify(remote)) await FBS.setBlob('paris',JSON.stringify({v:1,maj:new Date().toISOString(),items:res}));
+    parisInfo={ok:true,t:Date.now(),remote:Object.keys(remote).length,local:Object.keys(items).length,res:Object.keys(res).filter(k=>!res[k].d).length,changed:localChanged};
     parisLocalH=parisHash(localStorage.getItem(PARIS_KEY)||''); cloud.plast=Date.now(); cloudSave();
     if(localChanged){ try{ render(); }catch(e){} }
     return localChanged;
-  } finally { parisBusy=false; if(parisAgain){ parisAgain=false; setTimeout(()=>parisSync('again').catch(()=>{}),1500); } }
+  } catch(e){ parisInfo={err:String(e&&e.message||e),t:Date.now()}; throw e; }
+  finally { parisBusy=false; if(parisAgain){ parisAgain=false; setTimeout(()=>parisSync('again').catch(()=>{}),1500); } }
 }
 // automatique dès que la synchro est active : envoi ~5 s après un pari ajouté/modifié, vérification du cloud toutes les 45 s
 setInterval(()=>{ if(!cloudOn()||navigator.onLine===false||parisBusy) return; const h=parisHash(localStorage.getItem(PARIS_KEY)||''); if(parisLocalH&&h!==parisLocalH) parisSync('local').catch(()=>{}); },5000);
@@ -2931,6 +2934,8 @@ function cloudRender(){
     return `<div class="card" style="margin:0 0 12px"><h3 style="margin:0 0 4px">🔑 Code de synchro (recommandé)</h3><p class="mut" style="margin:0 0 8px">Choisis un code secret (8 caractères minimum, que tu retiendras) et tape-le sur chaque appareil. Aucun compte. Si le téléphone oublie, tu le retapes et tout revient.</p><input id="fbcode" type="password" placeholder="Ton code secret" autocomplete="off" style="width:100%;box-sizing:border-box"><div class="row" style="margin-top:8px"><button id="fbcodego">Se connecter avec ce code</button><button class="sec" id="fbin">Ou avec Google</button></div>${W.err?`<p style="color:var(--bad);margin:6px 0 0">⚠️ ${esc(W.err)}</p>`:''}</div>`; })();
   b.innerHTML=`<h2 style="margin-top:0">☁️ Cloud : téléphone et ordinateur synchronisés</h2>${fbBox}
   <p class="mut">Tes favoris, notes, matchs, réglages <b>et tes paris</b> sont copiés dans ton espace Firebase.</p>
+  <div id="pinfo" style="font-size:12px;margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--card2,#eef3f8)">${(()=>{ const i=parisInfo||{}; if(i.err) return '<b style="color:var(--bad)">⚠️ Paris : '+esc(i.err)+'</b>'; if(i.ok) return '✅ Paris synchronisés à '+new Date(i.t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · ici '+i.local+' · cloud '+i.remote+' · après fusion '+i.res; return 'Paris : pas encore de synchro sur cet appareil'; })()}</div>
+  <div class="row" style="margin:6px 0"><button class="sec" id="psyncnow">🔄 Synchroniser les paris maintenant</button></div>
   <div class="row" style="margin:10px 0"><button id="cloudup">⬆️ Envoyer vers le cloud</button><button class="sec" id="clouddown">⬇️ Récupérer depuis le cloud</button></div>
   <label style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;cursor:pointer"><input type="checkbox" id="cloudauto" style="width:auto;flex:none" ${cloud.auto?'checked':''}><span>Envoi automatique quand mes données changent</span></label>
   <p class="mut" style="margin:8px 0 0">Dernière synchro : ${esc(when)}</p>
@@ -2972,6 +2977,7 @@ $('#cloud').addEventListener('click',async e=>{
   if(id==='fbcodego'){ try{ await FBS.signInCode(($('#fbcode')||{}).value); }catch(err){ cloudRender(); cloudMsg('⚠️ '+err.message,false); } return; }
   if(id==='fbin'){ try{ await FBS.signIn(); }catch(err){ cloudRender(); cloudMsg('⚠️ '+(FBS.err||err.message||'Connexion impossible'),false); } return; }
   if(id==='fbout'){ try{ await FBS.signOut(); }catch(err){} cloudRender(); return; }
+  if(id==='psyncnow'){ cloudMsg('Synchro des paris…',true); try{ await parisSync('manual'); }catch(e){} cloudRender(); try{ render(); }catch(e){} return; }
   if(id==='cloudup'||id==='clouddown'){
     try{
       if(id==='cloudup'){ cloudMsg('Envoi…',true); await cloudPush(true); await parisSync('manual'); cloudMsg('✓ Envoyé. Sur ton autre appareil : même code, puis « Récupérer ».',true); }
