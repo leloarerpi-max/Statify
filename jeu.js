@@ -109,6 +109,90 @@
     o.textContent = t; o.classList.add('on'); clearTimeout(o._t); o._t = setTimeout(() => o.classList.remove('on'), 7000);
   }
 
+  /* ---------- coller une liste de pronos ---------- */
+  let col = null;   // { txt, rows, err }
+  const MOIS = ['janv', 'fevr', 'mars', 'avri', 'mai', 'juin', 'juil', 'aout', 'sept', 'octo', 'nove', 'dece'], JRS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const sansAcc = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function dateTitre(l) {   // « Ce soir », « Demain », « Samedi 2 janvier », « 02/01 » → midi de ce jour-là
+    const t = sansAcc(l), d = new Date(); d.setHours(12, 0, 0, 0); const plus = n => d.getTime() + n * DAY;
+    if (/apres[- ]demain/.test(t)) return plus(2); if (/\bdemain\b/.test(t)) return plus(1); if (/ce soir|aujourd|cet apres/.test(t)) return plus(0);
+    let j = 0, m = -1, r = t.match(/\b(\d{1,2})(?:er)?\s+([a-z]{3,})/);
+    if (r) { const i = MOIS.findIndex(x => r[2].startsWith(x)); if (i >= 0) { j = +r[1]; m = i; } }
+    if (m < 0 && (r = t.match(/\b(\d{1,2})\/(\d{1,2})\b/)) && +r[2] >= 1 && +r[2] <= 12) { j = +r[1]; m = +r[2] - 1; }
+    if (m >= 0) { const c = [-1, 0, 1].map(k => new Date(d.getFullYear() + k, m, j, 12).getTime()); return c.sort((a, b) => Math.abs(a - d) - Math.abs(b - d))[0]; }
+    const w = JRS.findIndex(x => new RegExp('\\b' + x + '\\b').test(t)); if (w >= 0) return plus((w - d.getDay() + 7) % 7);
+    return 0;
+  }
+  function lireListe(txt) {
+    const reS = () => /(^|[^\d\-–—:.\/])(\d{1,2})\s*[-–—:]\s*(\d{1,2})(?![\d\/]|\s*[-–—:]\s*\d)/g, seul = l => /\d/.test(l) && !/[a-zà-ÿ]/i.test(l.replace(reS(), ' '));
+    const brutes = String(txt || '').split(/\r?\n/).map(l => l.replace(/\*\*|__|`/g, '').replace(/^\s*(?:[•·*>]|[-–—](?=\s)|\d{1,2}[.)](?=\s+[^F]))\s*/, '').replace(/\|/g, '\t').trim()).filter(l => l && !/^[\s\-–—:\t=]+$/.test(l));
+    // certains copier-coller mettent chaque case du tableau sur sa propre ligne : on recolle
+    const L = []; brutes.forEach(l => { if (L.length && (seul(l) || /^[⚠⭐\ufe0f\s]+$/.test(l)) && /\S\s*(?:[-–—]|\bvs?\b)\s*\S/i.test(L[L.length - 1])) L[L.length - 1] += '\t' + l; else L.push(l); });
+    let jour = 0, inv = false; const out = [];
+    L.forEach(l => {
+      const t = sansAcc(l), sc = [...l.matchAll(reS())].map(x => ({ i: x.index + x[1].length, n: x[0].length - x[1].length, v: [+x[2], +x[3]] }));
+      if (!sc.length) { if (/score|final/.test(t) && /mi[- ]?temps|\bmt\b/.test(t)) { inv = t.search(/final/) >= 0 && t.search(/final/) < t.search(/mi[- ]?temps|\bmt\b/); return; } const j = dateTitre(l); if (j) jour = j; if (!/\s[-–—]\s|\svs?\.?\s/i.test(l) || j) return; out.push({ l, err: 'Je ne vois pas de score sur cette ligne.' }); return; }
+      const net = x => x.replace(/[⚠⭐\ufe0f]/gu, ' ').replace(/\b(mi-temps|mt|score final|final)\b\s*:?/gi, ' ').replace(/^[\s:;,()\t]+|[\s:;,()\t–—-]+$/g, '').trim();
+      let av = net(l.slice(0, sc[0].i)), e = av.split(/\s+[-–—]\s+|\s+vs?\.?\s+/i);
+      if (e.length < 2) { const ap = net(l.slice(sc[0].i + sc[0].n).split(/[\t(]/)[0]); if (av && /[a-zà-ÿ]{2}/i.test(ap)) { e = [av, ap]; } }   // « Leeds 2-1 Everton »
+      if (e.length < 2 || !e[0].trim() || !e[1].trim()) { out.push({ l, err: 'Je ne reconnais pas les deux équipes.' }); return; }
+      let f = sc[sc.length - 1].v, ht = sc.length > 1 ? sc[0].v : null;
+      if (ht && (inv || (e[1] && !av.includes(e[1])))) [f, ht] = [ht, f];   // colonnes inversées, ou « Leeds 2-1 Everton (1-0) »
+      let note = ''; if (ht && (ht[0] > f[0] || ht[1] > f[1]) && f[0] <= ht[0] && f[1] <= ht[1]) { [f, ht] = [ht, f]; note = 'mi-temps et score final remis dans l’ordre'; }
+      if (ht && (ht[0] > f[0] || ht[1] > f[1])) { ht = null; note = 'mi-temps impossible, ignorée'; }
+      out.push({ l, hn: e[0].trim(), an: e[1].trim(), f, ht, note, rq: /⚠/.test(l), jk: /⭐/.test(l), jour });
+    });
+    return out;
+  }
+  function proxi(a, b) { try { const c = window.pzProche(a, b); return c ? 2 * c / (window.pzMots(a).length + window.pzMots(b).length) : 0; } catch (e) { return 0; } }
+  function chercher(r) {
+    const now = Date.now(), ref = r.jour || now, C = Object.values(index()).filter(o => o.t > now - 1.5 * DAY && o.t < now + 15 * DAY);
+    const S = C.map(o => { const hh = proxi(r.hn, o.m.hn), aa = proxi(r.an, o.m.an), ha = proxi(r.hn, o.m.an), ah = proxi(r.an, o.m.hn); return { o, d: hh && aa ? hh + aa : 0, i: ha && ah ? ha + ah : 0, u: Math.max(hh, aa), e: Math.abs(o.t - ref) }; });
+    const tri = k => S.filter(z => z[k]).sort((a, b) => b[k] - a[k] || a.e - b.e)[0];
+    const d = tri('d'), i = tri('i');
+    if (d && (!i || d.d >= i.i)) { r.k = d.o.k; return; }
+    if (i) { r.k = i.o.k; r.f = [r.f[1], r.f[0]]; if (r.ht) r.ht = [r.ht[1], r.ht[0]]; r.note = 'équipes remises dans l’ordre domicile – extérieur'; return; }
+    r.sug = S.filter(z => z.u >= .5 && !verrou(z.o.t, z.o.m) && !reporte(z.o.m)).sort((a, b) => b.u - a.u || a.e - b.e).slice(0, 3).map(z => z.o.k);
+  }
+  function etatLigne(r) {   // 'ok' | 'non' (pas trouvé) | 'tard' | 'rep' | 'err'
+    if (r.err) return 'err'; const o = r.k && index()[r.k]; if (!o) return 'non';
+    return reporte(o.m) ? 'rep' : verrou(o.t, o.m) ? 'tard' : 'ok';
+  }
+  function lireColle() {
+    const rows = lireListe(col.txt); rows.forEach(r => { if (!r.err) chercher(r); });
+    const vu = {}; rows.forEach(r => { if (r.k) { if (vu[r.k]) vu[r.k].x = 1; vu[r.k] = r; } });   // même match deux fois : la dernière ligne compte
+    if (!rows.some(r => !r.err)) { col.err = 'Je n’ai trouvé aucun prono dans ce texte. Il faut une ligne par match, par exemple : Leeds – Everton 0-0 2-1'; return; }
+    col.err = ''; col.rows = rows;
+  }
+  function validerColle() {
+    const l = liste(), bons = col.rows.filter(r => !r.x && etatLigne(r) === 'ok'), idx = index(); let nj = 0;
+    bons.forEach(r => {
+      const o = idx[r.k], i = l.findIndex(z => z.id === r.k), anc = i >= 0 ? l[i] : null, d = { h: r.f[0], a: r.f[1], ht: r.ht ? { h: r.ht[0], a: r.ht[1] } : null, jk: r.jk || (anc && anc.jk) ? 1 : 0, rq: r.rq ? 1 : 0 };
+      auto(d); if (d.jk && !prendreJoker(o, l)) { d.jk = 0; nj++; }
+      const it = fabrique(o, d); if (i >= 0) l[i] = it; else l.unshift(it); delete DR[r.k];
+    });
+    ecrire(l); col = null; tab = 'todo'; lsSet('jz_tab', tab); window.scrollTo(0, 0);
+    toast('✅ ' + bons.length + ' prono' + (bons.length > 1 ? 's enregistrés' : ' enregistré') + (nj ? ' · joker déjà joué ce jour-là : ignoré' : ''));
+  }
+  function vueColler(l) {
+    const ht = t => `<div class="jz-ct"><h2>${t}</h2><button class="jz-more" data-jz="cfer">Fermer</button></div>`;
+    if (!col.rows) return `<div class="jz-col">${ht('Coller mes pronos')}<div class="jz-card"><label for="jzTxt">Colle ta liste : une ligne par match, avec la mi-temps puis le score final.</label><textarea id="jzTxt" rows="14" spellcheck="false" placeholder="Demain, Premier League&#10;Brighton – Man. United   1-0   2-1&#10;Sunderland – Hull   0-0   1-2 ⚠️">${esc(col.txt)}</textarea><p class="jz-mut">⚠️ = prono risqué · ⭐ = joker du jour · la mi-temps est facultative</p>${col.err ? `<p class="jz-cerr" role="alert">${esc(col.err)}</p>` : ''}</div><button class="jz-ok" data-jz="clire">Lire la liste</button></div>`;
+    const idx = index(), R = col.rows, tot = R.length, ok = R.filter(r => !r.x && etatLigne(r) === 'ok'), pris = {}; l.forEach(x => { pris[x.id] = x; });
+    const trouves = R.filter(r => r.k).length, nRempl = ok.filter(r => pris[r.k]).length;
+    const pb = R.map((r, i) => ({ r, i, e: etatLigne(r) })).filter(z => z.e !== 'ok' && !z.r.x).map(({ r, i, e }) => {
+      const o = r.k && idx[r.k], nom = r.err ? r.l : `${r.hn} – ${r.an} · ${r.f[0]} – ${r.f[1]}`;
+      const msg = e === 'err' ? r.err : e === 'tard' ? 'Trop tard : ce match a déjà commencé.' : e === 'rep' ? 'Ce match est reporté.' : r.sug && r.sug.length ? 'Pas trouvé. C’est lequel ?' : 'Pas trouvé dans le calendrier chargé. Actualise le foot, puis recolle ta liste.';
+      return `<div class="jz-card jz-pb"><b>${esc(nom)}</b><p>${esc(msg)}</p><div class="jz-cr">${e === 'non' ? (r.sug || []).map(k => idx[k] ? `<button class="jz-chip" data-jz="cch" data-i="${i}" data-v="${esc(k)}">${esc(idx[k].m.hn)} – ${esc(idx[k].m.an)}, ${esc(libJour(idx[k].t).toLowerCase())}</button>` : '').join('') : ''}<button class="jz-chip" data-jz="cx" data-i="${i}">Ignorer</button></div></div>`;
+    }).join('');
+    const G = {}; R.forEach((r, i) => { if (r.x || etatLigne(r) !== 'ok') return; const o = idx[r.k], g = jourDe(o.t) + '|' + o.lg; (G[g] = G[g] || []).push({ r, i, o }); });
+    const gr = Object.keys(G).sort().map(g => { const a = G[g].sort((x, y) => x.o.t - y.o.t); return `<div class="jz-card"><h3>${esc(libJour(a[0].o.t))} <small>${esc(nomLigue(a[0].o.lg))}, ${a.length} match${a.length > 1 ? 's' : ''}</small></h3>${a.map(({ r, i, o }) => {
+      const d = { h: r.f[0], a: r.f[1] }; auto(d); const p = pris[r.k];
+      const sous = [d.bt === 'o' ? 'les deux marquent' : 'une équipe ne marque pas', d.ou === 'p' ? '+2,5 buts' : '−2,5 buts'].join(', ');
+      return `<div class="jz-cl"><div><b>${esc(o.m.hn)} – ${esc(o.m.an)}${r.rq ? ' <i class="jz-rq">⚠</i>' : ''}${r.jk ? ' ⭐' : ''}</b><small>${fmtH(o.t)} · ${sous}</small>${p && (p.h !== r.f[0] || p.a !== r.f[1]) ? `<small class="jz-rq">remplace ton ${p.h} – ${p.a}</small>` : ''}${r.note ? `<small class="jz-rq">${esc(r.note)}</small>` : ''}</div>${r.ht ? `<small>MT ${r.ht[0]} – ${r.ht[1]}</small>` : ''}<strong>${r.f[0]} – ${r.f[1]}</strong><button class="jz-x" data-jz="cx" data-i="${i}" aria-label="Retirer ${esc(o.m.hn)} – ${esc(o.m.an)}">✕</button></div>`; }).join('')}</div>`; }).join('');
+    return `<div class="jz-col">${ht('Vérifie avant de valider')}<div class="jz-rem ${trouves === tot ? 'ok' : ''}">${trouves} match${trouves > 1 ? 's' : ''} trouvé${trouves > 1 ? 's' : ''} sur ${tot}${nRempl ? ` · ${nRempl} déjà pronostiqué${nRempl > 1 ? 's' : ''}, ${nRempl > 1 ? 'ils seront remplacés' : 'il sera remplacé'}` : ''}</div>${pb}${gr}<div class="jz-act jz-bas"><button class="jz-ghost" data-jz="cmod">Modifier le texte</button><button class="jz-ok" data-jz="cok" ${ok.length ? '' : 'disabled'}>${ok.length ? 'Valider ' + (ok.length > 1 ? 'les ' + ok.length + ' pronos' : 'le prono') : 'Rien à valider'}</button></div></div>`;
+  }
+  document.addEventListener('input', e => { if (col && e.target && e.target.id === 'jzTxt') col.txt = e.target.value; });
+
   /* ---------- état de l'écran ---------- */
   const DR = {};            // brouillons par match
   let tab = ls('jz_tab') || 'todo', ligue = ls('jz_lg') || 'all', nbj = 3, nbRes = 20;
@@ -125,7 +209,7 @@
   function auto(d) { if (!d.mb) d.bt = autoBt(d); if (!d.mo) d.ou = autoOu(d); }
   function brouillon(o, x) {
     if (!DR[o.k]) {
-      const d = x ? { h: x.h, a: x.a, bt: x.bt || null, ou: x.ou || null, ht: x.ht ? { h: x.ht.h, a: x.ht.a } : null, jk: x.jk ? 1 : 0, t: 0, more: false } : { h: 0, a: 0, bt: null, ou: null, ht: null, jk: 0, t: 0, more: false };
+      const d = x ? { h: x.h, a: x.a, bt: x.bt || null, ou: x.ou || null, ht: x.ht ? { h: x.ht.h, a: x.ht.a } : null, jk: x.jk ? 1 : 0, t: 0, more: false, rq: x.rq ? 1 : 0 } : { h: 0, a: 0, bt: null, ou: null, ht: null, jk: 0, t: 0, more: false };
       if (x) { d.mb = !!x.mb || !!(x.bt && x.bt !== autoBt(d)); d.mo = !!x.mo || !!(x.ou && x.ou !== autoOu(d)); }
       else { d.mb = false; d.mo = false; auto(d); }
       DR[o.k] = d;
@@ -203,13 +287,14 @@
   }
   function ligneMatch(o, x, on) {
     const b = enBref(o), d = DR[o.k], enc = d && d.t && !(x && memeQue(d, x));
-    return `<button class="jz-li ${on ? 'on' : ''}" data-jz="sel" data-k="${esc(o.k)}"><span><small>${fmtH(o.t)} · ${esc(nomLigue(o.lg))}</small><small>${b ? b[0] + ' / ' + b[1] : ''}</small></span><b>${esc(o.m.hn)} – ${esc(o.m.an)}</b>${enc ? '<em class="att">Pas encore validé</em>' : x ? `<em>✓ Ton prono : ${x.h} – ${x.a}</em>` : ''}</button>`;
+    return `<button class="jz-li ${on ? 'on' : ''}" data-jz="sel" data-k="${esc(o.k)}"><span><small>${fmtH(o.t)} · ${esc(nomLigue(o.lg))}</small><small>${b ? b[0] + ' / ' + b[1] : ''}</small></span><b>${esc(o.m.hn)} – ${esc(o.m.an)}</b>${enc ? '<em class="att">Pas encore validé</em>' : x ? `<em>✓ Ton prono : ${x.h} – ${x.a}${x.rq ? ' ⚠' : ''}${x.jk ? ' ⭐' : ''}</em>` : ''}</button>`;
   }
   function chips(x) {
     let s = '';
     if (x.bt) s += ` <span class="jz-chip">${x.bt === 'o' ? 'Les deux marquent' : 'Une équipe ne marque pas'}</span>`;
     if (x.ou) s += ` <span class="jz-chip">${x.ou === 'p' ? '+2,5 buts' : '−2,5 buts'}</span>`;
     if (x.ht) s += ` <span class="jz-chip">MT ${x.ht.h}–${x.ht.a}</span>`;
+    if (x.rq) s += ' <span class="jz-chip jz-rq">⚠ risqué</span>';
     return s;
   }
   function dernier() { const l = liste().slice().sort((a, b) => (b.t || 0) - (a.t || 0)); return l[0] || null; }
@@ -229,7 +314,7 @@
     if (ligue !== 'all') L = L.filter(o => o.lg === ligue);
     const jusqua = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() + nbj * DAY; })();
     const shown = L.filter(o => o.t < jusqua).sort((a, b) => a.t - b.t);
-    let h = '';
+    let h = '<button class="jz-ghost jz-full jz-coller" data-jz="cop">📋 Coller mes pronos</button>';
     if (sans) h += `<div class="jz-rem">🔔 ${sans} match${sans > 1 ? 's' : ''} sans prono aujourd’hui</div>`;
     else if (L.some(o => jourDe(o.t) === jourDe(now))) h += '<div class="jz-rem ok">✅ Tous tes pronos du jour sont faits</div>';
     if (lgsPres.length > 1) h += `<div class="jz-chr"><button class="jz-chip ${ligue === 'all' ? 'on' : ''}" data-jz="lg" data-v="all">Tous</button>${lgsPres.map(g => `<button class="jz-chip ${ligue === g ? 'on' : ''}" data-jz="lg" data-v="${esc(g)}">${esc(nomLigue(g))}</button>`).join('')}</div>`;
@@ -253,7 +338,7 @@
     r.slice(0, nbRes).forEach(x => {
       const t = Date.parse(x.d), j = jourDe(t); if (j !== cur) { cur = j; h += `<h3 class="jz-day">${esc(libJour(t))}</h3>`; }
       const cl = x.r.ex ? 'ex' : x.r.res ? 'ok' : 'ko';
-      h += `<div class="jz-res ${cl}"><div class="jz-rl"><b>${esc(x.hn)} ${x.r.hs} – ${x.r.as} ${esc(x.an)}</b><span>Ton prono ${x.h}–${x.a}${x.jk ? ' · ⭐ Joker' : ''}</span><small>${x.r.parts.length ? x.r.parts.map(p => esc(p[0]) + ' +' + p[1]).join(' · ') : 'Aucun point'}</small></div><div class="jz-pts">${x.r.pts ? '+' + x.r.pts : '0'}</div></div>`;
+      h += `<div class="jz-res ${cl}"><div class="jz-rl"><b>${esc(x.hn)} ${x.r.hs} – ${x.r.as} ${esc(x.an)}</b><span>Ton prono ${x.h}–${x.a}${x.jk ? ' · ⭐ Joker' : ''}${x.rq ? ' · ⚠ risqué' : ''}</span><small>${x.r.parts.length ? x.r.parts.map(p => esc(p[0]) + ' +' + p[1]).join(' · ') : 'Aucun point'}</small></div><div class="jz-pts">${x.r.pts ? '+' + x.r.pts : '0'}</div></div>`;
     });
     if (r.length > nbRes) h += `<button class="jz-ghost jz-full" data-jz="resplus">Voir plus</button>`;
     return h;
@@ -263,7 +348,10 @@
     const eqs = Object.keys(T.eq).filter(n => T.eq[n].n >= 3).sort((a, b) => T.eq[b].ok / T.eq[b].n - T.eq[a].ok / T.eq[a].n || T.eq[b].n - T.eq[a].n);
     const best = eqs.slice(0, 3), pire = eqs.slice(-3).reverse().filter(n => !best.includes(n));
     const li = n => `<li>${esc(n)} <b>${Math.round(100 * T.eq[n].ok / T.eq[n].n)}%</b> <small>(${T.eq[n].n} matchs)</small></li>`;
-    return `<div class="jz-card"><h3>🏆 Records</h3><ul class="jz-ul">
+    const regl = liste().filter(x => x.r), gq = f => { const a = regl.filter(f), n = a.length; return n ? { n, ok: a.filter(x => x.r.res).length, ex: a.filter(x => x.r.ex).length } : null; }, q1 = gq(x => !x.rq), q2 = gq(x => x.rq);
+    const lq = (t, q) => `<tr><td>${t}</td><td>${q ? q.n : 0}</td><td>${q ? Math.round(100 * q.ok / q.n) + '%' : '–'}</td><td>${q ? q.ex : 0}</td></tr>`;
+    const risq = q2 || liste().some(x => x.rq) ? `<div class="jz-card"><h3>⚠ Pronos risqués</h3><table class="jz-tb"><tr><th></th><th>Joués</th><th>Réussite</th><th>Exacts</th></tr>${lq('Normaux', q1)}${lq('Risqués ⚠', q2)}</table></div>` : '';
+    return risq + `<div class="jz-card"><h3>🏆 Records</h3><ul class="jz-ul">
       <li>Meilleure journée : <b>${T.bestDay ? T.bestDay.p + ' pts' : '–'}</b>${T.bestDay ? ' <small>(' + esc(libJour(Date.parse(T.bestDay.j + 'T12:00:00'))) + ')</small>' : ''}</li>
       <li>Plus longue série de bons résultats : <b>${T.meilleureSerie}</b></li>
       <li>Meilleur match : <b>${T.bestM ? T.bestM.r.pts + ' pts' : '–'}</b>${T.bestM ? ' <small>(' + esc(T.bestM.hn) + ' – ' + esc(T.bestM.an) + ')</small>' : ''}</li>
@@ -286,6 +374,7 @@
     const T = totaux(l), nC = l.filter(x => !x.r && index()[x.id] && verrou(index()[x.id].t, index()[x.id].m)).length;
     const trois = tab === 'todo' && large();
     const tabs = [['todo', 'À pronostiquer'], ['cours', 'En cours' + (nC ? ' (' + nC + ')' : '')], ['res', 'Résultats'], ['rec', 'Records']];
+    if (col) return `<div class="jz">${vueColler(l)}</div>`;
     let corps = tab === 'cours' ? vueCours(l) : tab === 'res' ? vueRes(l) : tab === 'rec' ? vueRecords(T) : vueTodo(l);
     return `<div class="jz">${entete(T)}<div class="jz-tabs">${tabs.map(t => `<button class="${tab === t[0] ? 'on' : ''}" data-jz="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>
       <div class="jz-grid ${trois || tab === 'rec' ? 'un' : ''}"><div class="jz-main">${corps}</div>${tab === 'rec' || trois ? '' : `<aside class="jz-side">${regles()}</aside>`}</div></div>`;
@@ -295,6 +384,7 @@
     if (!v) v = $('view'); if (!v) return;
     regler();
     css();
+    if (col && !col.rows && document.activeElement && document.activeElement.id === 'jzTxt' && v.contains(document.activeElement)) return;   // on ne coupe pas la saisie en cours
     const l = liste(), h = html(l);
     if (v.__jzH !== h || !v.querySelector('.jz')) {
       const y = window.scrollY; v.innerHTML = h; v.__jzH = h; if (window.scrollY !== y) window.scrollTo(0, y);
@@ -310,6 +400,13 @@
     const a = b.dataset.jz, k = b.dataset.k, v = b.dataset.v, s = b.dataset.s;
     const o = k ? cherche(k) : null, l = liste(), x = k ? l.find(z => z.id === k) : null;
     const d = o ? brouillon(o, x) : null;
+    if (a === 'cop') { col = { txt: '', rows: null, err: '' }; window.scrollTo(0, 0); if (b.blur) b.blur(); rerendre(); const t = $('jzTxt'); if (t) t.focus(); return; }
+    if (a[0] === 'c' && col) {
+      const r = col.rows && b.dataset.i != null ? col.rows[+b.dataset.i] : null; if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      if (a === 'cfer') col = null; else if (a === 'clire') { const t = $('jzTxt'); if (t) col.txt = t.value; lireColle(); window.scrollTo(0, 0); }
+      else if (a === 'cmod') col.rows = null; else if (a === 'cx' && r) r.x = 1; else if (a === 'cch' && r) { col.rows.forEach(z => { if (z !== r && z.k === v) z.x = 1; }); r.k = v; } else if (a === 'cok') validerColle();
+      rerendre(); return;
+    }
     if (a === 'tab') { tab = v; lsSet('jz_tab', tab); window.scrollTo(0, 0); }
     else if (a === 'lg') { ligue = v; lsSet('jz_lg', v); }
     else if (a === 'plus') nbj += 3;
@@ -329,17 +426,21 @@
     else if (a === 'save') sauve(o, d, l);
     rerendre();
   }
+  function prendreJoker(o, l) {   // un seul joker par jour ; impossible de le reprendre sur un match déjà commencé
+    const j = jourDe(o.t), autres = l.filter(z => z.id !== o.k && z.jk && jourDe(Date.parse(z.d)) === j);
+    if (autres.some(z => z.r || (index()[z.id] && verrou(index()[z.id].t, index()[z.id].m)))) return false;
+    autres.forEach(z => { z.jk = 0; }); return true;
+  }
+  function fabrique(o, d) {
+    const m = o.m, it = { id: o.k, lg: o.lg, hn: m.hn, an: m.an, d: m.d, h: d.h, a: d.a, t: Date.now() };
+    if (d.bt) it.bt = d.bt; if (d.ou) it.ou = d.ou; if (d.ht) it.ht = { h: d.ht.h, a: d.ht.a }; if (d.jk) it.jk = 1; if (d.mb) it.mb = 1; if (d.mo) it.mo = 1; if (d.rq) it.rq = 1;
+    return it;
+  }
   function sauve(o, d, l) {
     if (verrou(o.t, o.m)) { toast('Trop tard : le match a commencé 🔒'); return; }
     const m = o.m; let note = '';
-    if (d.jk) {   // un seul joker par jour
-      const j = jourDe(o.t), autres = l.filter(z => z.id !== o.k && z.jk && jourDe(Date.parse(z.d)) === j);
-      const bloque = autres.find(z => z.r || (index()[z.id] && verrou(index()[z.id].t, index()[z.id].m)));
-      if (bloque) { d.jk = 0; note = ' (joker déjà utilisé ce jour-là)'; }
-      else autres.forEach(z => { z.jk = 0; });
-    }
-    const it = { id: o.k, lg: o.lg, hn: m.hn, an: m.an, d: m.d, h: d.h, a: d.a, t: Date.now() };
-    if (d.bt) it.bt = d.bt; if (d.ou) it.ou = d.ou; if (d.ht) it.ht = { h: d.ht.h, a: d.ht.a }; if (d.jk) it.jk = 1; if (d.mb) it.mb = 1; if (d.mo) it.mo = 1;
+    if (d.jk && !prendreJoker(o, l)) { d.jk = 0; note = ' (joker déjà utilisé ce jour-là)'; }
+    const it = fabrique(o, d);
     const i = l.findIndex(z => z.id === o.k); if (i >= 0) l[i] = it; else l.unshift(it);
     ecrire(l); delete DR[o.k]; sel = o.k; toast('✅ Prono enregistré : ' + m.hn + ' ' + d.h + ' – ' + d.a + ' ' + m.an + note);
   }
@@ -423,6 +524,17 @@
     .jz-cmp{padding:5px 0;font-size:14px}.jz-cmp>div:first-child{display:flex;justify-content:space-between}.jz-cmp span{color:var(--mut);font-size:13px}
     .jz-bars{display:flex;gap:6px;margin-top:4px}.jz-bars p{flex:1;height:6px;margin:0;border-radius:9px;background:var(--line);display:flex}.jz-bars p:first-child{justify-content:flex-end}.jz-bars i{border-radius:9px;background:var(--acc)}.jz-bars p:last-child i{background:var(--blue)}
     .jz-td{display:flex;gap:8px}.jz-td div{flex:1;font-size:13px;line-height:1.35}.jz-td b{display:block;font-size:20px}
+    .jz-col{display:flex;flex-direction:column;gap:10px;width:100%;max-width:760px;margin:0 auto}
+    .jz-ct{display:flex;justify-content:space-between;align-items:center}.jz-ct h2{margin:0;font-size:20px}.jz .jz-ct .jz-more{align-self:center;min-height:44px;padding:0 4px}
+    .jz-col label{display:block;font-size:14px;margin-bottom:8px}
+    .jz-col textarea{width:100%;box-sizing:border-box;min-height:300px;padding:11px;border-radius:12px;border:2px solid var(--line);background:var(--field);color:var(--txt);font:16px/1.5 inherit;font-family:inherit;resize:vertical}
+    .jz-col textarea:focus{outline:0;border-color:var(--acc)}
+    .jz-cerr{color:var(--bad);font-weight:700;font-size:14px;margin:6px 0 0}.jz-rq{color:var(--warn)!important;font-style:normal}
+    .jz-pb{border-color:var(--warn)}.jz-pb p{margin:4px 0 9px;font-size:14px}.jz .jz-pb .jz-chip{min-height:40px;white-space:normal}
+    .jz-cl{display:flex;align-items:center;gap:9px;padding:8px 0;border-top:1px solid var(--line)}.jz-cl>div{flex:1;min-width:0;font-size:14px}.jz-cl small{display:block;font-size:13px;color:var(--mut)}.jz-cl>small{white-space:nowrap}.jz-cl strong{font-size:17px;white-space:nowrap}
+    .jz .jz-x{width:36px;height:40px;padding:0;border-radius:10px;background:none!important;border:0!important;color:var(--mut)!important;font-size:15px;flex:none}
+    .jz-col>.jz-ok{flex:none}.jz-bas{position:sticky;bottom:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px}
+    @media(max-width:700px){.jz-bas{position:fixed;left:10px;right:10px;bottom:76px;z-index:40;box-shadow:0 4px 18px rgba(0,0,0,.18)}.jz-col{padding-bottom:90px}}
     #jzToast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);max-width:92vw;background:var(--txt);color:var(--bg);padding:11px 16px;border-radius:12px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:200}
     #jzToast.on{opacity:1;transform:translate(-50%,0)}`;
     document.head.appendChild(s);
@@ -437,5 +549,5 @@
   function sansProno() {
     try { const pris = new Set(liste().map(x => x.id)), j = jourDe(Date.now()); return Object.values(index()).filter(o => jourDe(o.t) === j && !verrou(o.t, o.m) && !reporte(o.m) && !pris.has(o.k)).length; } catch (e) { return 0; }
   }
-  window.JEU = { on: true, render: rendre, regler, sansProno, liste, totaux: () => totaux(liste()), calc, scoreFinal };
+  window.JEU = { on: true, render: rendre, regler, sansProno, liste, totaux: () => totaux(liste()), calc, scoreFinal, lireListe };
 })();
