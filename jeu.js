@@ -390,8 +390,12 @@
 
   /* pendant les matchs : on annonce les buts et l'effet sur la caisse ; le soir, ticket et trophées */
   let SNAP = null, EV = null;
+  function depuisLeDebut() {   // la boutique compte aussi les pronos faits avant son ouverture
+    const b = bq(); if (!b) return; const T = liste().map(x => Date.parse(x.d)).filter(t => !isNaN(t)), m = T.length ? Math.min(...T) : b.t0;
+    if (m < b.t0) { b.t0 = m; b.px[0].t = Math.min(b.px[0].t, m); sauveBq(b); }
+  }
   function vivre() {
-    const b = bq(); if (!b) { SNAP = null; return; }
+    depuisLeDebut(); const b = bq(); if (!b) { SNAP = null; return; }
     creerOps();
     const l = liste(), C = compta(l, bq() || b), d = C.D[C.auj] || jourVide(), tot = d.ca + d.vl, sc = {};
     d.I.forEach(z => { if (z.o && (z.live || z.fin)) sc[z.x.id] = { h: +z.o.m.hs || 0, a: +z.o.m.as || 0, m: z.o.m }; });
@@ -459,13 +463,13 @@
   function vueBil(C, b) {
     const p = b.px[b.px.length - 1], st = Object.keys(C.D).reduce((a, j) => { C.D[j].I.forEach(z => { if (!z.fin) { a.n++; a.a += z.a; } }); return a; }, { n: 0, a: 0 });
     const rg = (k, t) => `<div class="jz-ir sep"><span>${t}</span><span class="jz-rg"><button data-jz="qp" data-k="${k}" data-s="-" aria-label="Baisser : ${t}">−</button><b>${eu(p[k])}</b><button data-jz="qp" data-k="${k}" data-s="+" aria-label="Monter : ${t}">+</button></span></div>`;
-    return `<div class="jz-card"><div class="jz-mut2"><b>En caisse</b></div><div class="jz-ca"><b class="${clr(C.caisse)}">${eu(C.caisse)}</b></div><p class="jz-mut">Magasin ouvert le ${jCourt(jourDe(b.t0))} avec ${eu(CAISSE0)}.${C.caisse < 0 ? ' Tu es à découvert, mais tu peux continuer à jouer.' : ''}</p>${st.n ? lig(`En stock : ${s1(st.n, 'prono')} pas encore réglé${st.n > 1 ? 's' : ''}`, '− ' + eu(st.a) + ' à venir', 'sep') : ''}</div>
+    return `<div class="jz-card"><div class="jz-mut2"><b>En caisse</b></div><div class="jz-ca"><b class="${clr(C.caisse)}">${eu(C.caisse)}</b></div><p class="jz-mut">Compté depuis ton premier prono, le ${jCourt(jourDe(b.t0))}, avec ${eu(CAISSE0)} au départ.${C.caisse < 0 ? ' Tu es à découvert, mais tu peux continuer à jouer.' : ''}</p>${st.n ? lig(`En stock : ${s1(st.n, 'prono')} pas encore réglé${st.n > 1 ? 's' : ''}`, '− ' + eu(st.a) + ' à venir', 'sep') : ''}</div>
       <div class="jz-card"><h3>Résultat par semaine</h3>${C.W.slice(-10).reverse().map(s => lig(s.w === lundi(C.auj) ? 'Cette semaine' : `${jCourt(s.w)} au ${jCourt(s.js[6])}`, `<b class="${clr(s.res)}">${eus(s.res)}</b>`, 'sep')).join('')}${(b.nv || []).slice().reverse().map((x, i, a) => lig(`Achat : ${MAG[a.length - i].n}, ${jCourt(jourDe(x.t))}`, '− ' + eu(x.p), 'sep')).join('')}</div>
       <div class="jz-card"><h3>Mes prix</h3>${rg('ac', 'Achat d’un prono')}${rg('jk', 'Achat du joker')}${rg('lo', 'Loyer par semaine')}${rg('ob', 'Objectif par prono')}<p class="jz-mut">Un nouveau prix vaut pour tes prochains pronos, et pour le loyer à partir de lundi.</p></div>`;
   }
   function vueBoutique(l) {
     const b = bq();
-    if (!b) return `<div class="jz-col"><div class="jz-card jz-ouv"><h2>Ma boutique</h2><p>Tes points deviennent ton chiffre d’affaires. C’est une simulation : l’argent est fictif.</p><ul class="jz-ul"><li><b>1 point gagné = 1 €</b> de ventes</li><li>Chaque prono s’achète <b>10 €</b>, le joker <b>10 €</b> de plus</li><li>Objectif : <b>15 €</b> de ventes par prono posé</li><li>Loyer : <b>50 €</b> par semaine où tu joues, le premier est offert</li><li>Un prono ⚠ coûte <b>20 % de moins</b> et se vend <b>25 % plus cher</b>, mais ne rapporte rien si le résultat est faux</li></ul><p>Tu démarres avec <b>200 €</b> en caisse. Seuls les matchs qui commencent après l’ouverture comptent, et tes points ne changent pas.</p><button class="jz-ok jz-full" data-jz="qo">Ouvrir ma boutique</button></div></div>`;
+    if (!b) return `<div class="jz-col"><div class="jz-card jz-ouv"><h2>Ma boutique</h2><p>Tes points deviennent ton chiffre d’affaires. C’est une simulation : l’argent est fictif.</p><ul class="jz-ul"><li><b>1 point gagné = 1 €</b> de ventes</li><li>Chaque prono s’achète <b>10 €</b>, le joker <b>10 €</b> de plus</li><li>Objectif : <b>15 €</b> de ventes par prono posé</li><li>Loyer : <b>50 €</b> par semaine où tu joues, le premier est offert</li><li>Un prono ⚠ coûte <b>20 % de moins</b> et se vend <b>25 % plus cher</b>, mais ne rapporte rien si le résultat est faux</li></ul><p>Tu démarres avec <b>200 €</b> en caisse. Les pronos que tu as déjà faits comptent aussi, et tes points ne changent pas.</p><button class="jz-ok jz-full" data-jz="qo">Ouvrir ma boutique</button></div></div>`;
     const C = compta(l, b);
     if (large()) return `<div class="jz-3 b"><div class="jz-main">${vueJour(C, b)}${vueBil(C, b)}</div><div class="jz-main">${vueSem(C)}</div><div class="jz-main">${vueMag(C, b)}</div></div>`;
     return `<div class="jz-seg">${[['jour', 'Jour'], ['sem', 'Semaine'], ['mag', 'Magasin'], ['bil', 'Bilan']].map(t => `<button class="${bT === t[0] ? 'on' : ''}" data-jz="qt" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>${bT === 'sem' ? vueSem(C) : bT === 'mag' ? vueMag(C, b) : bT === 'bil' ? vueBil(C, b) : vueJour(C, b)}`;
@@ -476,7 +480,7 @@
   }
   function clicBoutique(a, v, k, s) {
     const b = bq();
-    if (a === 'qo') { if (!b) { const t = Date.now(); sauveBq({ id: BQ, t0: t, px: [{ t, ac: 10, jk: 10, lo: 50, ob: 15 }], nv: [], ops: {}, tk: '' }); vivre(); bT = 'jour'; toast('🏪 Ta boutique est ouverte, avec 200 € en caisse'); } }
+    if (a === 'qo') { if (!b) { const t = Date.now(); sauveBq({ id: BQ, t0: t, px: [{ t, ac: 10, jk: 10, lo: 50, ob: 15 }], nv: [], ops: {}, tk: plusJ(jourDe(t), -1) }); vivre(); bT = 'jour'; const n = liste().filter(x => x.r).length; toast('🏪 Ta boutique est ouverte' + (n ? ', avec ' + s1(n, 'prono') + ' déjà compté' + (n > 1 ? 's' : '') : '')); } }
     else if (a === 'qt') { bT = v; lsSet('jz_bt', v); bUp = false; } else if (a === 'qj') bJ = v || null; else if (a === 'qw') bW = v || null;
     else if (a === 'qk') { bTk = v; window.scrollTo(0, 0); } else if (a === 'qu') bUp = true; else if (a === 'qux') bUp = false;
     else if (!b) return;
