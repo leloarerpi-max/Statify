@@ -2571,7 +2571,7 @@ function render(){
       const PHONE=window.innerWidth<700, PRI=FT?(PHONE?['home','matches','multi']:['home','matches','multi','table']):(window.innerWidth>=1100?['home','games','standings']:(PHONE?['home','games','standings']:['home','games','players','teams'])), pri=TT.filter(([k])=>PRI.includes(k)), rest=TT.filter(([k])=>!PRI.includes(k)), inRest=rest.some(([k])=>k===cur);
       const nLive=FT?(liveData.items||[]).filter(x=>x.k==='f'&&x.st==='in').length:0;
       const tb=([k,l])=>`<button data-act="tab" data-t="${k}" class="${cur===k?'on':''}"><i>${ICO[k]||'•'}</i><span>${esc(cl(l))}${k==='multi'&&nLive?` <b class="tabbadge">${nLive}</b>`:''}</span></button>`;
-      const pBtn=`<button data-act="pronos"><i>🎯</i><span>${PHONE?'Mes paris':'Pronos'}</span></button>`; $('#tabs').innerHTML=(PHONE?pri.slice(0,2).map(tb).join('')+pBtn+pri.slice(2).map(tb).join(''):pri.map(tb).join('')+pBtn)+`<button data-act="tabmore" class="${inRest||ui.tabMore?'on':''}"><i>⋯</i><span>Plus</span></button>`+(ui.tabMore?`<div class="tabsheet">${rest.map(tb).join('')}</div>`:''); }
+      const pBtn=`<button data-act="pronos"><i>🎯</i><span>Jeu</span></button>`; $('#tabs').innerHTML=(PHONE?pri.slice(0,2).map(tb).join('')+pBtn+pri.slice(2).map(tb).join(''):pri.map(tb).join('')+pBtn)+`<button data-act="tabmore" class="${inRest||ui.tabMore?'on':''}"><i>⋯</i><span>Plus</span></button>`+(ui.tabMore?`<div class="tabsheet">${rest.map(tb).join('')}</div>`:''); }
     const v={home:viewHome,games:viewGames,players:viewPlayers,teams:viewTeams,standings:viewStandings,race:viewRace,records:viewRecords,compare:viewCompare,rest:viewRest,cal:viewCal,studio:()=>viewStudio('nba')}[ui.tab];
     $('#view').innerHTML=FT?viewFoot():v(S);
     try{ railsRender(FT,S); }catch(e){ console.error(e); }
@@ -2856,6 +2856,7 @@ const parisRead=()=>{ try{ return JSON.parse(localStorage.getItem(PARIS_KEY))||{
 function parisItems(S){ const o={};
   [['football','f'],['tennis','t'],['basketball','b']].forEach(([sp,p])=>{ (Array.isArray(S[sp])?S[sp]:[]).forEach(b=>{ if(b&&b.id!=null) o[p+':'+b.id]=b; });
     ((S.combos&&Array.isArray(S.combos[sp]))?S.combos[sp]:[]).forEach(c=>{ if(c&&c.id!=null) o['c'+p+':'+c.id]=c; }); });
+  (Array.isArray(S.jeu)?S.jeu:[]).forEach(x=>{ if(x&&x.id!=null) o['j:'+x.id]=x; });
   return o; }
 let parisInfo={};
 async function parisSync(why){
@@ -2881,6 +2882,7 @@ async function parisSync(why){
         return [...added,...kept]; };
     const N=Object.assign({},S); N.football=put(S.football,'f'); N.tennis=put(S.tennis,'t'); if(Array.isArray(S.basketball)||Object.keys(res).some(k=>k.startsWith('b:'))) N.basketball=put(S.basketball,'b');
     N.combos=Object.assign({},S.combos||{}); N.combos.football=put((S.combos||{}).football,'cf'); N.combos.tennis=put((S.combos||{}).tennis,'ct'); if(Array.isArray((S.combos||{}).basketball)||Object.keys(res).some(k=>k.startsWith('cb:'))) N.combos.basketball=put((S.combos||{}).basketball,'cb');
+    if(Array.isArray(S.jeu)||Object.keys(res).some(k=>k.startsWith('j:'))) N.jeu=put(S.jeu,'j');
     const before=JSON.stringify(S), after=JSON.stringify(N), localChanged=before!==after;
     if(localChanged){ const cur=localStorage.getItem(PARIS_KEY); if(cur!==null&&cur!==before){ parisAgain=true; return false; }   // modifié pendant la synchro : on recommence
       try{ localStorage.setItem(PARIS_KEY,after); }catch(e){} }

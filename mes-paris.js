@@ -69,6 +69,7 @@
   const pAff = b => { let t = String(b.prono || '');
     if ((/btts/i.test(t) || /^btts$/i.test(String(b.market || ''))) && t.length < 45) { if (/\b(non|no)\b/i.test(t)) t = 'Une équipe ne marque pas'; else if (/\b(oui|yes)\b/i.test(t)) t = 'Les deux équipes marquent'; } return estMT(b) && !/\(mt\)|\bmt\b|mi-temps|1[eè]re/i.test(t) ? t + ' (MT)' : t; };
   const _dl = new Set();
+  window.pzMT = m => scoreMT(m); window.pzReporte = m => reporte(m);
   function scoreMT(m) {
     if (!m || m.st === 'pre' || reporte(m)) return null;
     const per = +m.per || 0, fini = m.done || m.st === 'post', hs = +m.hs || 0, as = +m.as || 0;
@@ -409,8 +410,28 @@
     const v = voir ? 'on' : 'off'; if (document.body.dataset.pzlive !== v) document.body.dataset.pzlive = v;
     const pt = window.__pzVue ? 'paris:' + filtre : ui.sport + ':' + tab; if (document.body.dataset.pztab !== pt) document.body.dataset.pztab = pt;
   }
+  function jeuDecorer() {
+    // « Mes paris » est remplacé par « Le jeu des pronos » : on n'ajoute plus rien sous les matchs (les paris enregistrés restent intacts)
+    document.querySelectorAll('#view .pz-line').forEach(e => e.remove());
+    document.querySelectorAll('#view .pz-has').forEach(e => e.classList.remove('pz-has'));
+    const r0 = document.querySelector('#view [data-fb=paris]'); if (r0) r0.remove();
+    const tabs = document.getElementById('tabs'), t = tabs && tabs.querySelector('[data-act=pronos]');
+    if (t) {
+      const sp = t.querySelector('span'); if (sp && sp.textContent !== 'Jeu') sp.textContent = 'Jeu';
+      t.classList.toggle('on', !!window.__pzVue);
+      let bd = t.querySelector('.pz-badge'), n = 0; try { n = window.JEU.sansProno(); } catch (e) {}
+      if (!n) { if (bd) bd.remove(); } else if (!bd) t.insertAdjacentHTML('beforeend', `<em class="pz-badge" title="Matchs du jour sans prono">${n}</em>`); else if (bd.textContent !== String(n)) bd.textContent = n;
+    }
+    try { majGlobal(); } catch (e) {}
+    if (window.__pzVue && typeof ui !== 'undefined' && ui.sport === 'foot') {
+      window.__pzFrame = false;
+      ['railL', 'railR'].forEach(id => { const r = document.getElementById(id); if (r) r.innerHTML = ''; });
+      window.JEU.render(document.getElementById('view'));
+    }
+  }
   function decorer() {
     if (typeof ui === 'undefined') return;
+    if (window.JEU && window.JEU.on) { try { jeuDecorer(); } catch (e) { console.error(e); } return; }
     try { majLive(); } catch (e) {}
     if (ui.sport !== 'foot') { try { lateral(ui.sport === 'tennis' ? null : donnees()); } catch (e) {} return; }
     const D = donnees();
@@ -2942,8 +2963,8 @@ ${mpSt === 'combos' ? `<aside class="pz-side"><div class="card"><h2>Combinés au
         const g = document.createElement('div'); g.id = 'pzGlobal';
         g.innerHTML = '<div class="pz-gl pz-gl1">Tous les sports</div>'
           + '<button type="button" data-pzg="multi"><i>🔥</i><span>Multiplex</span></button>'
-          + '<button type="button" data-pzg="paris"><i>🎯</i><span>Mes paris</span></button>'
-          + '<button type="button" data-pzg="analyse"><i>🔍</i><span>Analyseur</span></button>'
+          + '<button type="button" data-pzg="paris"><i>🎯</i><span>Jeu</span></button>'
+          + '<button type="button" data-pzg="analyse" style="display:none"><i>🔍</i><span>Analyseur</span></button>'
           + '<div class="pz-gl pz-gl2">Par sport</div>';
         top.appendChild(g);
       }
