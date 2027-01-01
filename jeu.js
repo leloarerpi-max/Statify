@@ -10,8 +10,8 @@
 
   /* ---------- stockage ---------- */
   function lireS() { try { return JSON.parse(ls(KEY)) || {}; } catch (e) { return {}; } }
-  function liste() { const S = lireS(); return Array.isArray(S.jeu) ? S.jeu.filter(x => x && x.id) : []; }
-  function ecrire(l) { const S = lireS(); S.jeu = l; lsSet(KEY, JSON.stringify(S)); }
+  function liste() { const S = lireS(); return Array.isArray(S.jeu) ? S.jeu.filter(x => x && x.id && x.id !== '__bq') : []; }
+  function ecrire(l) { const S = lireS(), b = (Array.isArray(S.jeu) ? S.jeu : []).filter(x => x && x.id === '__bq'); S.jeu = l.concat(b); lsSet(KEY, JSON.stringify(S)); }
 
   /* ---------- matchs ---------- */
   function ligues() { try { return (typeof FLG !== 'undefined' && Array.isArray(FLG)) ? FLG : []; } catch (e) { return []; } }
@@ -82,26 +82,29 @@
   }
 
   /* ---------- règlement automatique ---------- */
-  let dernierToast = '';
+  function mtDe(o) { try { return typeof window.pzMT === 'function' ? window.pzMT(Object.assign({ lg: o.lg }, o.m)) : null; } catch (e) { return null; } }
   function regler() {
-    const l = liste(); let chg = false; const msgs = []; const idx = index();
+    const l = liste(); let chg = false, gagne = 0; const msgs = []; const idx = index();
     l.slice().forEach(x => {
-      if (x.r) return;
       const o = idx[x.id]; if (!o) return;
+      if (x.r) {   // mi-temps arrivée après coup : on ajoute les points manquants
+        if (!x.ht || x.r.hh != null || Date.now() - o.t > 4 * DAY) return; const mt = mtDe(o); if (!mt || mt.final === false) return;
+        const c = calc(x, { hs: x.r.hs, as: x.r.as, hh: mt.h, ha: mt.a }); x.r = { hs: x.r.hs, as: x.r.as, hh: mt.h, ha: mt.a, pts: c.pts, res: c.res, ex: c.ex, parts: c.parts }; chg = true; return;
+      }
       const m = o.m;
       if (reporte(m)) { const i = l.indexOf(x); if (i >= 0) { l.splice(i, 1); chg = true; msgs.push('Match reporté : prono effacé (' + x.hn + ' – ' + x.an + ')'); } return; }
       if (!fini(m)) return;
       const f = scoreFinal(m); let hh = null, ha = null;
       if (x.ht) {
-        let mt = null; try { mt = typeof window.pzMT === 'function' ? window.pzMT(m) : null; } catch (e) {}
+        const mt = mtDe(o);
         if (mt && mt.final !== false) { hh = mt.h; ha = mt.a; }
         else if (Date.now() - o.t < 4 * 36e5) return;   // on attend encore les détails pour la mi-temps
       }
       const c = calc(x, { hs: f.hs, as: f.as, hh, ha });
       x.r = { hs: f.hs, as: f.as, hh, ha, pts: c.pts, res: c.res, ex: c.ex, parts: c.parts }; chg = true;
-      msgs.push(x.hn + ' ' + f.hs + '–' + f.as + ' ' + x.an + ' : ' + (c.pts ? '+' + c.pts + ' pts' : '0 pt'));
+      gagne += c.pts; msgs.push(x.hn + ' ' + f.hs + '–' + f.as + ' ' + x.an + ' : ' + (c.pts ? '+' + c.pts + ' pts' : '0 pt'));
     });
-    if (chg) { ecrire(l); if (msgs.length) toast('⚽ ' + msgs.join(' · ')); }
+    if (chg) { ecrire(l); if (msgs.length > 3) toast('⚽ ' + msgs.length + ' matchs réglés : +' + gagne + ' pts'); else if (msgs.length) toast('⚽ ' + msgs.join(' · ')); }
     return chg;
   }
   function toast(t) {
@@ -189,7 +192,7 @@
       const d = { h: r.f[0], a: r.f[1] }; auto(d); const p = pris[r.k];
       const sous = [d.bt === 'o' ? 'les deux marquent' : 'une équipe ne marque pas', d.ou === 'p' ? '+2,5 buts' : '−2,5 buts'].join(', ');
       return `<div class="jz-cl"><div><b>${esc(o.m.hn)} – ${esc(o.m.an)}${r.rq ? ' <i class="jz-rq">⚠</i>' : ''}${r.jk ? ' ⭐' : ''}</b><small>${fmtH(o.t)} · ${sous}</small>${p && (p.h !== r.f[0] || p.a !== r.f[1]) ? `<small class="jz-rq">remplace ton ${p.h} – ${p.a}</small>` : ''}${r.note ? `<small class="jz-rq">${esc(r.note)}</small>` : ''}</div>${r.ht ? `<small>MT ${r.ht[0]} – ${r.ht[1]}</small>` : ''}<strong>${r.f[0]} – ${r.f[1]}</strong><button class="jz-x" data-jz="cx" data-i="${i}" aria-label="Retirer ${esc(o.m.hn)} – ${esc(o.m.an)}">✕</button></div>`; }).join('')}</div>`; }).join('');
-    return `<div class="jz-col">${ht('Vérifie avant de valider')}<div class="jz-rem ${trouves === tot ? 'ok' : ''}">${trouves} match${trouves > 1 ? 's' : ''} trouvé${trouves > 1 ? 's' : ''} sur ${tot}${nRempl ? ` · ${nRempl} déjà pronostiqué${nRempl > 1 ? 's' : ''}, ${nRempl > 1 ? 'ils seront remplacés' : 'il sera remplacé'}` : ''}</div>${pb}${gr}<div class="jz-act jz-bas"><button class="jz-ghost" data-jz="cmod">Modifier le texte</button><button class="jz-ok" data-jz="cok" ${ok.length ? '' : 'disabled'}>${ok.length ? 'Valider ' + (ok.length > 1 ? 'les ' + ok.length + ' pronos' : 'le prono') : 'Rien à valider'}</button></div></div>`;
+    return `<div class="jz-col">${ht('Vérifie avant de valider')}<div class="jz-rem ${trouves === tot ? 'ok' : ''}">${trouves} match${trouves > 1 ? 's' : ''} trouvé${trouves > 1 ? 's' : ''} sur ${tot}${nRempl ? ` · ${nRempl} déjà pronostiqué${nRempl > 1 ? 's' : ''}, ${nRempl > 1 ? 'ils seront remplacés' : 'il sera remplacé'}` : ''}</div>${pb}${gr}<div class="jz-act jz-bas">${bq() && ok.length ? `<p class="jz-p">Achats : <b>${eu(ok.reduce((a, r) => { const o = idx[r.k], b = bq(); return o.t >= b.t0 ? a + achat(b, { d: o.m.d, t: Date.now(), rq: r.rq, jk: r.jk || (pris[r.k] && pris[r.k].jk) }) : a; }, 0))}</b></p>` : ''}<button class="jz-ghost" data-jz="cmod">Modifier le texte</button><button class="jz-ok" data-jz="cok" ${ok.length ? '' : 'disabled'}>${ok.length ? 'Valider ' + (ok.length > 1 ? 'les ' + ok.length + ' pronos' : 'le prono') : 'Rien à valider'}</button></div></div>`;
   }
   document.addEventListener('input', e => { if (col && e.target && e.target.id === 'jzTxt') col.txt = e.target.value; });
 
@@ -216,7 +219,7 @@
     }
     return DR[o.k];
   }
-  const memeQue = (a, b) => { const A = a || {}, B = b || {}; return A.h === B.h && A.a === B.a && (A.bt || null) === (B.bt || null) && (A.ou || null) === (B.ou || null) && JSON.stringify(A.ht || null) === JSON.stringify(B.ht || null) && !!A.jk === !!B.jk; };
+  const memeQue = (a, b) => { const A = a || {}, B = b || {}; return A.h === B.h && A.a === B.a && (A.bt || null) === (B.bt || null) && (A.ou || null) === (B.ou || null) && JSON.stringify(A.ht || null) === JSON.stringify(B.ht || null) && !!A.jk === !!B.jk && !!A.rq === !!B.rq; };
 
   /* ---------- infos du match (calculées avec les matchs déjà chargés dans Statify) ---------- */
   const INF = {}; let sel = ls('jz_sel') || '';
@@ -256,10 +259,11 @@
     const verrouille = verrou(o.t, m);
     const tete = `<div class="jz-top"><span>${esc(nomLigue(o.lg))}</span><span>${verrouille ? (m.st === 'in' ? '<b class="jz-live">● ' + esc(m.clk || m.det || 'En cours') + '</b>' : 'Commencé') : fmtH(o.t)}</span></div>`;
     const eq = (n, u, side) => `<div class="jz-tm">${logo(u, n)}<b>${esc(n)}</b></div>`;
+    const B = bq(), dansB = B && o.t >= B.t0;
     if (verrouille) {
       const sc = (m.st === 'in' || fini(m)) ? `<div class="jz-big">${+m.hs || 0} – ${+m.as || 0}</div>` : '<div class="jz-big">– : –</div>';
       let pr = '<div class="jz-none">Pas de prono sur ce match</div>';
-      if (x) pr = `<div class="jz-mine">Ton prono : <b>${x.h} – ${x.a}</b>${chips(x)}${x.jk ? ' <span class="jz-chip jk">⭐ Joker ×2</span>' : ''} <span class="jz-lock">🔒</span></div>`;
+      if (x) pr = `<div class="jz-mine">Ton prono : <b>${x.h} – ${x.a}</b>${chips(x)}${x.jk ? ' <span class="jz-chip jk">⭐ Joker ×2</span>' : ''} <span class="jz-lock">🔒</span></div>${dansB && m.st !== 'pre' ? `<div class="jz-ir sep"><span>Ventes si ça s’arrête là${tagsX(B, x)}</span><b>${eu(vente(B, x, x.r || provisoire(x, o)))}</b></div>` : ''}`;
       return `<div class="jz-m">${tete}<div class="jz-teams">${eq(m.hn, m.hl)}${sc}${eq(m.an, m.al)}</div>${pr}</div>`;
     }
     const st = (side, v) => `<div class="jz-st"><button data-jz="dn" data-k="${esc(o.k)}" data-s="${side}" aria-label="moins">−</button><b>${v}</b><button data-jz="up" data-k="${esc(o.k)}" data-s="${side}" aria-label="plus">+</button></div>`;
@@ -272,15 +276,16 @@
         <div class="jz-cr">${d.ht ? `<div class="jz-st sm"><button data-jz="hdn" data-k="${esc(o.k)}" data-s="h">−</button><b>${d.ht.h}</b><button data-jz="hup" data-k="${esc(o.k)}" data-s="h">+</button></div><span>–</span><div class="jz-st sm"><button data-jz="hdn" data-k="${esc(o.k)}" data-s="a">−</button><b>${d.ht.a}</b><button data-jz="hup" data-k="${esc(o.k)}" data-s="a">+</button></div><button class="jz-chip" data-jz="hoff" data-k="${esc(o.k)}">Retirer</button>` : `<button class="jz-chip" data-jz="hon" data-k="${esc(o.k)}">Ajouter</button>`}</div>
         <button class="jz-chip ${d.jk ? 'on jk' : ''}" data-jz="jk" data-k="${esc(o.k)}">⭐ Joker du jour (points ×2)</button>
       </div>` : '';
+    const coutDe = rq => achat(B, { d: m.d, t: Date.now(), jk: d.jk, rq }), prixB = dansB && ouvert ? `<div class="jz-px">${[0, 1].map(r => `<button class="${!!d.rq === !!r ? 'on' : ''}" aria-pressed="${!!d.rq === !!r}" data-jz="rq" data-k="${esc(o.k)}" data-v="${r}"><b>${r ? '⚠ Risqué' : 'Normal'}, ${eu(coutDe(r))}</b>${r ? 'Ventes +25 %, mais rien si le résultat est faux.' : 'Tous tes points comptent.'}</button>`).join('')}</div>` : '';
     const identique = x && memeQue(d, x);
     const bref = enBref(o), inf = !large();
     const max = 30 + (d.bt && d.bt === autoBt(d) ? 5 : 0) + (d.ou && d.ou === autoOu(d) ? 5 : 0), gain = d.jk ? max * 2 : max;
     const der = dernier();
     return `<div class="jz-m ${x ? 'jz-done' : ''}">${tete}
       <div class="jz-teams">${eq(m.hn, m.hl)}<div class="jz-sc">${st('h', d.h)}<span>:</span>${st('a', d.a)}</div>${eq(m.an, m.al)}</div>
-      ${large() ? '' : `<button class="jz-more" data-jz="more" data-k="${esc(o.k)}">${d.more ? '▴ Masquer les bonus' : '＋ Bonus'}</button>${d.more ? '' : `<div class="jz-mine">${chips(d)}${d.jk ? ' <span class="jz-chip jk">⭐ Joker ×2</span>' : ''}</div>`}`}${bonus}
+      ${large() ? '' : `<button class="jz-more" data-jz="more" data-k="${esc(o.k)}">${d.more ? '▴ Masquer les bonus' : '＋ Bonus'}</button>${d.more ? '' : `<div class="jz-mine">${chips(d)}${d.jk ? ' <span class="jz-chip jk">⭐ Joker ×2</span>' : ''}</div>`}`}${bonus}${prixB}
       <div class="jz-act">${der && !x && !d.t ? `<button class="jz-ghost" data-jz="same" data-k="${esc(o.k)}">↺ Même score que la dernière fois (${der.h}–${der.a})</button>` : ''}
-        <button class="jz-ok ${!x && !d.t ? 'neutre' : ''}" data-jz="save" data-k="${esc(o.k)}" ${identique ? 'disabled' : ''}>${identique ? '✓ Prono enregistré' : (x ? 'Modifier en ' : 'Valider ') + d.h + ' – ' + d.a}</button>
+        <button class="jz-ok ${!x && !d.t ? 'neutre' : ''}" data-jz="save" data-k="${esc(o.k)}" ${identique ? 'disabled' : ''}>${identique ? '✓ Prono enregistré' : (x ? 'Modifier en ' : 'Valider ') + d.h + ' – ' + d.a + (dansB ? ', ' + eu(coutDe(d.rq)) : '')}</button>
         ${x ? `<button class="jz-ghost" data-jz="del" data-k="${esc(o.k)}">Retirer</button>` : ''}</div>
       ${ouvert || d.t ? `<div class="jz-gain">Si c’est le score exact : <b>${gain} pts</b></div>` : ''}
       ${inf ? `<button class="jz-inf" data-jz="inf" data-k="${esc(o.k)}" aria-expanded="${!!INF[o.k]}"><span>${bref ? `<b>${bref[0]}</b> contre <b>${bref[1]}</b>` : ''}</span><span>${INF[o.k] ? 'Masquer les infos ▴' : 'Infos du match ▾'}</span></button>${INF[o.k] ? `<div class="jz-infos">${infos(o)}</div>` : ''}` : ''}</div>`;
@@ -299,6 +304,187 @@
   }
   function dernier() { const l = liste().slice().sort((a, b) => (b.t || 0) - (a.t || 0)); return l[0] || null; }
 
+  /* ---------- Ma boutique (simulation en argent fictif : 1 point gagné = 1 € de ventes) ---------- */
+  const BQ = '__bq', CAISSE0 = 200;
+  const MAG = [{ n: 'Stand de marché', c: 0, lo: 0, a: 'Un joker par jour.' }, { n: 'Boutique', c: 800, lo: 70, a: 'Un deuxième joker le samedi et le dimanche.' }, { n: 'Grand magasin', c: 2500, lo: 200, a: 'Deux championnats en promo au lieu d’un.' }];
+  const PRIME = 40;
+  function bq() { const S = lireS(); return (Array.isArray(S.jeu) ? S.jeu : []).find(x => x && x.id === BQ) || null; }
+  function sauveBq(b) { const S = lireS(); S.jeu = (Array.isArray(S.jeu) ? S.jeu : []).filter(x => x && x.id !== BQ).concat([b]); lsSet(KEY, JSON.stringify(S)); }
+  const midi = j => Date.parse(j + 'T12:00:00');
+  const plusJ = (j, n) => { const d = new Date(j + 'T12:00:00'); d.setDate(d.getDate() + n); return jourDe(d.getTime()); };
+  const lundi = j => plusJ(j, -((new Date(midi(j)).getDay() + 6) % 7));
+  const debut = j => Date.parse(j + 'T00:00:00');
+  const arr = v => Math.floor(v + .5 + 1e-9);
+  const eu = v => (v < 0 ? '−\u00a0' : '') + Math.abs(v).toLocaleString('fr-FR') + '\u00a0€', eus = v => (v < 0 ? '−\u00a0' : '+\u00a0') + Math.abs(v).toLocaleString('fr-FR') + '\u00a0€';
+  const clr = v => v < 0 ? 'jz-neg' : 'jz-pos';
+  const s1 = (n, t) => n + ' ' + t + (n > 1 ? 's' : '');
+  const jCourt = j => new Date(midi(j)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const hach = s => { let n = 7; for (let i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) >>> 0; n ^= n >>> 13; return Math.imul(n, 0x5bd1e995) >>> 15; };
+  function prixA(b, t) { let p = b.px[0]; b.px.forEach(x => { if (x.t <= t) p = x; }); return p; }
+  function niveau(b, t) { return b ? (b.nv || []).filter(x => x.t <= t).length : 0; }
+  const opsDe = (b, j) => (b.ops || {})[lundi(j)] || null;
+  const enSoldes = (b, j) => { const o = opsDe(b, j); return !!o && o.s === j; };
+  const enPromo = (b, j, lg) => { const o = opsDe(b, j); return !!o && o.p === j && (o.lg || []).slice(0, niveau(b, debut(j)) >= 2 ? 2 : 1).includes(lg); };
+  const jourX = x => jourDe(Date.parse(x.d));
+  const compte = (b, x) => !!b && Date.parse(x.d) >= b.t0;   // seuls les matchs commencés après l'ouverture comptent
+  function achat(b, x) { const p = prixA(b, x.t || b.t0); let a = p.ac; if (enSoldes(b, jourX(x))) a /= 2; if (x.rq) a *= .8; return arr(a + (x.jk ? p.jk : 0)); }
+  function vente(b, x, r) { let v = r.pts; if (x.rq) v = r.res ? v * 1.25 : 0; if (enPromo(b, jourX(x), x.lg)) v *= 2; return arr(v); }
+  function provisoire(x, o) {
+    const f = scoreFinal(o.m); let mt = null; if (x.ht) { mt = mtDe(o); } if (mt && mt.final === false) mt = null;
+    return calc(x, { hs: f.hs, as: f.as, hh: mt ? mt.h : null, ha: mt ? mt.a : null });
+  }
+
+  /* opérations de la semaine : tirées une fois par semaine parmi les jours qui ont vraiment des matchs */
+  function creerOps() {
+    const b = bq(); if (!b) return; const auj = jourDe(Date.now()), w = lundi(auj); if (b.ops && b.ops[w]) return;
+    const J = {}; Object.values(index()).forEach(o => { const j = jourDe(o.t); if (j < auj || lundi(j) !== w || verrou(o.t, o.m) || reporte(o.m)) return; const g = J[j] = J[j] || { n: 0, l: {} }; g.n++; g.l[o.lg] = (g.l[o.lg] || 0) + 1; });
+    const js = Object.keys(J).filter(j => J[j].n >= 3).sort(); if (!js.length) return;
+    const we = j => [0, 6].includes(new Date(midi(j)).getDay()), pick = (a, s) => a[hach(w + s) % a.length];
+    const wk = js.filter(we), p = pick(wk.length ? wk : js, 'promo'), rest = js.filter(j => j !== p), sem = rest.filter(j => !we(j)), s = rest.length ? pick(sem.length ? sem : rest, 'soldes') : null;
+    let L = Object.keys(J[p].l).filter(k => J[p].l[k] >= 2).sort(); if (!L.length) L = Object.keys(J[p].l).sort();
+    const a = pick(L, 'rayon'), L2 = L.filter(k => k !== a), lg = L2.length ? [a, pick(L2, 'rayon2')] : [a];
+    b.ops = Object.assign({}, b.ops, { [w]: { s, p, lg } }); sauveBq(b);
+  }
+  const DEFIS = [
+    { t: 'Trouver 3 matchs nuls', n: 3, f: I => I.filter(z => z.x.r.res && z.x.r.hs === z.x.r.as).length },
+    { t: 'Trouver 2 scores exacts', n: 2, f: I => I.filter(z => z.x.r.ex).length },
+    { t: 'Réussir 3 pronos risqués ⚠', n: 3, f: I => I.filter(z => z.x.rq && z.x.r.res).length },
+    { t: 'Atteindre l’objectif 3 jours', n: 3, f: (I, Ds) => Ds.filter(d => d.n && d.nr === d.n && d.ca >= d.obj).length },
+    { t: 'Trouver 3 scores exacts à la mi-temps', n: 3, f: I => I.filter(z => z.x.ht && z.x.r.hh != null && z.x.ht.h === z.x.r.hh && z.x.ht.a === z.x.r.ha).length },
+    { t: 'Trouver 10 bons résultats', n: 10, f: I => I.filter(z => z.x.r.res).length },
+    { t: 'Gagner de l’argent dans 3 championnats', n: 3, f: I => { const g = {}; I.forEach(z => { g[z.x.lg] = (g[z.x.lg] || 0) + z.v - z.a; }); return Object.values(g).filter(v => v > 0).length; } }
+  ];
+  const jourVide = () => ({ n: 0, nr: 0, v: 0, pr: 0, ca: 0, ach: 0, achR: 0, obj: 0, vendus: 0, ex: 0, jk: 0, vl: 0, nl: 0, I: [] });
+  function compta(l, b) {
+    const D = {}, idx = index(), auj = jourDe(Date.now()), jr = j => D[j] = D[j] || jourVide();
+    l.filter(x => compte(b, x)).sort((p, q) => Date.parse(p.d) - Date.parse(q.d)).forEach(x => {
+      const d = jr(jourX(x)), a = achat(b, x), z = { x, a, v: 0, o: idx[x.id] }; d.I.push(z); d.n++; d.ach += a; d.obj += prixA(b, x.t || b.t0).ob; if (x.jk) d.jk++;
+      if (x.r) { z.v = vente(b, x, x.r); z.fin = 1; d.nr++; d.v += z.v; d.achR += a; if (z.v > 0) d.vendus++; if (x.r.ex) d.ex++; }
+      else if (z.o && verrou(z.o.t, z.o.m) && z.o.m.st !== 'pre') { z.v = vente(b, x, provisoire(x, z.o)); z.live = 1; d.vl += z.v; d.nl++; }
+    });
+    totaux(l).bonus.forEach(g => { if (g.t >= b.t0) jr(jourDe(g.t)).pr += g.pts; });
+    Object.values(D).forEach(d => { d.ca = d.v + d.pr; });
+    const W = [], w0 = lundi(jourDe(b.t0)); let caisse = CAISSE0;
+    for (let w = w0, i = 0; w <= lundi(auj) && i < 600; w = plusJ(w, 7), i++) {
+      const js = [0, 1, 2, 3, 4, 5, 6].map(k => plusJ(w, k)), Ds = js.map(j => D[j] || jourVide()), som = k => Ds.reduce((a, d) => a + d[k], 0), I = Ds.flatMap(d => d.I).filter(z => z.fin);
+      const s = { w, js, Ds, n: som('n'), nr: som('nr'), ca: som('ca'), ach: som('achR'), obj: som('obj'), jk: Ds.reduce((a, d) => a + d.I.filter(z => z.fin && z.x.jk).length, 0), I };
+      const nv = niveau(b, debut(w)); s.loyer = w === w0 || !s.n ? 0 : prixA(b, debut(w)).lo + MAG[nv].lo; s.offert = w === w0;
+      const df = DEFIS[hach(w + 'defi') % DEFIS.length]; s.defi = { t: df.t, n: df.n, v: df.f(I, Ds) }; s.prime = s.defi.v >= df.n ? PRIME : 0;
+      s.res = s.ca - s.ach - s.loyer + s.prime; caisse += s.res; W.push(s);
+    }
+    (b.nv || []).forEach(x => { caisse -= x.p; });
+    return { D, W, caisse, auj };
+  }
+  function trophees(C, b) {
+    const js = Object.keys(C.D).sort(), I = js.flatMap(j => C.D[j].I.filter(z => z.fin).map(z => Object.assign({ j }, z)));
+    const jour = f => js.find(j => f(C.D[j])) || null, item = f => (I.find(f) || {}).j || null, fin = d => d.n && d.nr === d.n, sem = f => { const s = C.W.find(f); return s ? plusJ(s.w, 6) < C.auj ? plusJ(s.w, 6) : C.auj : null; };
+    let s = 0, flair = null; I.forEach(z => { if (!z.x.rq) return; s = z.x.r.res ? s + 1 : 0; if (s === 3 && !flair) flair = z.j; });
+    const s5 = totaux(liste()).bonus.find(g => g.l === 'Série de 5' && g.t >= b.t0), nv = i => (b.nv || [])[i] ? jourDe(b.nv[i].t) : null;
+    return [['Premier exact', 'un score exact', item(z => z.x.r.ex)], ['Objectif atteint', 'un jour avec 3 pronos ou plus', jour(d => fin(d) && d.n >= 3 && d.ca >= d.obj)],
+      ['Semaine rentable', 'finir une semaine en gain', sem(w => plusJ(w.w, 6) < C.auj && w.nr && w.res > 0)], ['Ventes à 300 €', 'en un seul jour', jour(d => d.ca >= 300)],
+      ['Zéro invendu', '5 pronos ou plus', jour(d => fin(d) && d.n >= 5 && d.vendus === d.n)], ['1 000 € en 7 jours', 'du lundi au dimanche', sem(w => w.ca >= 1000)],
+      ['Flair', '3 risqués réussis de suite', flair], ['Joker en or', 'score exact avec le joker', item(z => z.x.jk && z.x.r.ex)],
+      ['Cinq à la suite', '5 bons résultats d’affilée', s5 ? jourDe(s5.t) : null], ['Défi relevé', 'une prime gagnée', sem(w => w.prime)],
+      ['La boutique', 'premier agrandissement', nv(0)], ['Le grand magasin', 'deuxième agrandissement', nv(1)]];
+  }
+
+  /* pendant les matchs : on annonce les buts et l'effet sur la caisse ; le soir, ticket et trophées */
+  let SNAP = null, EV = null;
+  function vivre() {
+    const b = bq(); if (!b) { SNAP = null; return; }
+    creerOps();
+    const l = liste(), C = compta(l, bq() || b), d = C.D[C.auj] || jourVide(), tot = d.ca + d.vl, sc = {};
+    d.I.forEach(z => { if (z.o && (z.live || z.fin)) sc[z.x.id] = { h: +z.o.m.hs || 0, a: +z.o.m.as || 0, m: z.o.m }; });
+    if (SNAP && SNAP.j === C.auj) {
+      const ch = Object.keys(sc).filter(k => SNAP.sc[k] && (SNAP.sc[k].h !== sc[k].h || SNAP.sc[k].a !== sc[k].a));
+      if (ch.length) {
+        const k = ch[0], n = sc[k], p = SNAP.sc[k], t = n.h > p.h ? n.m.hn : n.m.an, moins = n.h + n.a < p.h + p.a, s = n.h + ' – ' + n.a;
+        const nb = ch.reduce((a, q) => a + Math.abs(sc[q].h - SNAP.sc[q].h) + Math.abs(sc[q].a - SNAP.sc[q].a), 0);
+        EV = { t: Date.now(), a: moins ? `But annulé, ${n.m.hn} ${s} ${n.m.an}.` : nb > 1 ? `${nb} buts sur tes matchs.` : `But de ${t}, ${s} !`, b: tot === SNAP.tot ? `Ta caisse reste à ${eu(tot)}.` : `Ta caisse passe de ${eu(SNAP.tot)} à ${eu(tot)}.` };
+        if (!(window.__pzVue && (tab === 'cours' || tab === 'bou'))) toast('⚽ ' + EV.a + ' ' + EV.b);
+      }
+    }
+    SNAP = { j: C.auj, sc, tot };
+    const T = trophees(C, b).filter(x => x[2]).map(x => x[0]), ck = 'jz_tro_' + b.t0, vu = ls(ck); lsSet(ck, JSON.stringify(T));
+    if (vu) { try { const V = JSON.parse(vu), N = T.filter(x => !V.includes(x)); if (N.length) toast('🏆 Trophée gagné : ' + N.join(', ')); } catch (e) {} }
+  }
+  function ticketPret(C, b) { return Object.keys(C.D).filter(j => j <= C.auj && j > (b.tk || '') && C.D[j].n && C.D[j].nr === C.D[j].n && (j < C.auj || !Object.values(index()).some(o => jourDe(o.t) === j && !verrou(o.t, o.m) && !reporte(o.m)))).sort().pop() || null; }   // on attend qu'il n'y ait plus rien à jouer ce jour-là
+
+  /* ---------- vues de la boutique ---------- */
+  let bT = ls('jz_bt') || 'jour', bJ = null, bW = null, bUp = false, bTk = null;
+  const lig = (a, v, c) => `<div class="jz-ir ${c || ''}"><span>${a}</span><span>${v}</span></div>`;
+  const tagsX = (b, x) => (enPromo(b, jourX(x), x.lg) ? '<i class="jz-tag p">promo ×2</i>' : '') + (enSoldes(b, jourX(x)) ? '<i class="jz-tag">soldes</i>' : '') + (x.rq ? '<i class="jz-tag">⚠ risqué</i>' : '') + (x.jk ? '<i class="jz-tag">⭐ joker</i>' : '');
+  function carteOps(b) {
+    const o = opsDe(b, jourDe(Date.now())); if (!o) return '';
+    const nj = j => j === jourDe(Date.now()) ? 'aujourd’hui' : new Date(midi(j)).toLocaleDateString('fr-FR', { weekday: 'long' }), pass = j => j < jourDe(Date.now()), p = prixA(b, Date.now()), L = o.lg.slice(0, niveau(b, debut(o.p)) >= 2 ? 2 : 1).map(nomLigue).join(' et ');
+    return `<div class="jz-card jz-ops"><h3>Opérations de la semaine</h3><div>${o.s ? `<p class="${pass(o.s) ? 'off' : ''}"><b>Soldes ${nj(o.s)}</b>${pass(o.s) ? 'terminé' : 'Prono à ' + eu(arr(p.ac / 2)) + ' au lieu de ' + eu(p.ac)}</p>` : ''}<p class="p ${pass(o.p) ? 'off' : ''}"><b>Promo ${nj(o.p)}</b>${pass(o.p) ? 'terminé' : 'Ventes ×2 en ' + esc(L)}</p></div></div>`;
+  }
+  const jauge = (v, o) => `<div class="jz-jg"><i style="width:${o ? Math.max(0, Math.min(100, 80 * v / o)) : 0}%"></i>${o ? '<u></u>' : ''}</div>`;
+  const evCarte = () => EV && Date.now() - EV.t < 10 * 6e4 ? `<div class="jz-ev"><b>${esc(EV.a)}</b> ${esc(EV.b)}</div>` : '';
+  function carteCA(C, j) {
+    const d = C.D[j] || jourVide(), dir = d.nl > 0, v = d.ca + d.vl, av = C.D[plusJ(j, -7)], ev = !dir && d.n && d.nr === d.n && av && av.nr === av.n && av.ca > 0 ? Math.round(100 * (v / av.ca - 1)) : null, reste = d.n - d.nr - d.nl;
+    return `<div class="jz-card"><div class="jz-ir jz-mut2"><b>${dir ? 'Si ça s’arrête là' : 'Chiffre d’affaires du jour'}</b>${dir ? '<b class="jz-live">● en direct</b>' : ''}</div><div class="jz-ca"><b>${eu(v)}</b>${d.obj ? `<span class="${v >= d.obj ? 'jz-pos' : ''}">${Math.round(100 * v / d.obj)} %</span>` : ''}</div>${jauge(v, d.obj)}${d.n ? lig('Objectif ' + eu(d.obj), `<b class="${v >= d.obj ? 'jz-pos' : ''}">${v >= d.obj ? eus(v - d.obj) : 'encore ' + eu(d.obj - v)}</b>`) : '<p class="jz-mut">Magasin fermé : aucun prono ce jour-là.</p>'}${reste && j >= C.auj ? `<p class="jz-mut">${s1(reste, 'match')} à venir.</p>` : ''}${ev != null ? lig(`${new Date(midi(j)).toLocaleDateString('fr-FR', { weekday: 'long' }).replace(/^./, c => c.toUpperCase())} d’avant ${eu(av.ca)}`, `<b class="${clr(ev)}">${ev < 0 ? '−' : '+'} ${Math.abs(ev)} %</b>`, 'sep') : ''}</div>`;
+  }
+  function carteMarge(C, j) {
+    const d = C.D[j]; if (!d || !d.n) return ''; const v = d.ca + d.vl, m = v - d.ach;
+    return `<div class="jz-card"><h3>Marge du jour</h3>${lig('Ventes (tes pronos)', `<b>${eu(d.v + d.vl)}</b>`)}${d.pr ? lig('Séries et journée parfaite', `<b>${eu(d.pr)}</b>`) : ''}${lig(`Achats : ${s1(d.n, 'prono')}${d.jk ? ' et ' + s1(d.jk, 'joker') : ''}`, '− ' + eu(d.ach))}${lig('<b>Marge</b>' + (d.nr < d.n ? ' <small>pour l’instant</small>' : ''), `<b class="jz-g ${clr(m)}">${eus(m)}</b>`, 'sep')}</div>${d.nr ? `<div class="jz-k3"><div><b>${nb1(d.v / d.nr)} €</b>panier moyen</div><div><b>${d.vendus} sur ${d.nr}</b>${d.nr > 1 ? 'pronos vendus' : 'prono vendu'}</div><div><b>${d.ex}</b>${d.ex > 1 ? 'scores exacts' : 'score exact'}</div></div>` : ''}`;
+  }
+  function carteTicket(C, b, j) {
+    const d = C.D[j], m = d.ca - d.ach, inv = d.nr - d.vendus, best = d.I.reduce((a, z) => z.v > (a ? a.v : 0) ? z : a, null);
+    return `<div class="jz-tk"><div class="h"><b>${MAG[niveau(b, debut(plusJ(j, 1)))].n.toUpperCase()}</b><span>${new Date(midi(j)).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span></div><hr>${d.I.map(z => lig(`${esc(z.x.hn)} ${z.x.r.hs} – ${z.x.r.as} ${esc(z.x.an)}${tagsX(b, z.x)}`, `<b>${eu(z.v)}</b>`)).join('')}${d.pr ? lig('Séries et journée parfaite', `<b>${eu(d.pr)}</b>`) : ''}<hr>${lig('Ventes', `<b>${eu(d.ca)}</b>`)}${lig('Achats', '− ' + eu(d.ach))}${lig('<b>Marge</b>', `<b class="jz-g ${clr(m)}">${eus(m)}</b>`)}<hr>${lig('Objectif', `<b class="${d.ca >= d.obj ? 'jz-pos' : 'jz-neg'}">${Math.round(100 * d.ca / (d.obj || 1))} %, ${d.ca >= d.obj ? 'atteint' : 'manqué'}</b>`)}${best ? lig('Meilleure vente', `<b>${esc(best.x.hn)} – ${esc(best.x.an)}</b>`) : ''}${lig(inv > 1 ? 'Invendus' : 'Invendu', `<b>${inv}</b>`)}</div>`;
+  }
+  const navi = (a, p, t, n) => `<div class="jz-nav"><button data-jz="${a}" data-v="${p || ''}" ${p ? '' : 'disabled'} aria-label="Précédent">‹</button><b>${t}</b><button data-jz="${a}" data-v="${n || ''}" ${n ? '' : 'disabled'} aria-label="Suivant">›</button></div>`;
+  function vueJour(C, b) {
+    const js = [...new Set(Object.keys(C.D).filter(j => C.D[j].n).concat([C.auj]))].sort(), passes = js.filter(j => j <= C.auj && C.D[j]);
+    const j = bJ && js.includes(bJ) ? bJ : C.D[C.auj] ? C.auj : passes.pop() || C.auj, i = js.indexOf(j), d = C.D[j];
+    return navi('qj', js[i - 1], libJour(midi(j)), js[i + 1]) + (j === C.auj ? evCarte() : '') + carteCA(C, j) + carteMarge(C, j) + (d && d.n && d.nr === d.n ? `<button class="jz-ghost jz-full" data-jz="qk" data-v="${j}">🧾 Voir le ticket</button>` : '');
+  }
+  function vueSem(C) {
+    const i = Math.max(0, bW ? C.W.findIndex(s => s.w === bW) : C.W.length - 1), s = C.W[i], cur = s.w === lundi(C.auj), mx = Math.max(1, ...s.Ds.map(d => Math.max(d.ca + d.vl, d.obj))) * 1.1, ab = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'], vl = s.Ds.reduce((a, d) => a + d.vl, 0), fait = s.ca + vl, aVenir = s.Ds.reduce((a, d) => a + d.n - d.nr - d.nl, 0);
+    const bars = s.Ds.map((d, k) => { const j = s.js[k], v = d.ca + d.vl, t = d.n ? (d.nr + d.nl ? eu(v) : 'à venir') : j >= C.auj ? '–' : 'fermé'; return `<div><div class="b">${v > 0 ? `<i class="${v >= d.obj ? 'ok' : ''}" style="height:${100 * v / mx}%"></i>` : ''}${d.obj ? `<u style="bottom:${100 * d.obj / mx}%"></u>` : ''}</div><span>${ab[k]}</span><b>${t}</b></div>`; }).join('');
+    const ray = {}; s.I.forEach(z => { const r = ray[z.x.lg] = ray[z.x.lg] || { n: 0, v: 0, a: 0 }; r.n++; r.v += z.v; r.a += z.a; });
+    return navi('qw', i > 0 ? C.W[i - 1].w : '', cur ? 'Cette semaine' : `${jCourt(s.w)} au ${jCourt(s.js[6])}`, i < C.W.length - 1 ? C.W[i + 1].w : '') +
+      `<div class="jz-card"><h3>Chiffre d’affaires par jour</h3><div class="jz-bar">${bars}</div><div class="jz-leg"><span><i class="ok"></i>objectif atteint</span><span><i></i>en dessous</span><span><u></u>objectif</span></div></div>` +
+      (s.obj ? `<div class="jz-card">${lig('Objectif de la semaine', `<b>${eu(s.obj)}</b>`)}${jauge(fait, s.obj)}<p class="jz-p">${eu(fait)} réalisés. ${fait >= s.obj ? '<b class="jz-pos">Objectif atteint.</b>' : aVenir ? `Il te reste <b>${eu(s.obj - fait)}</b> à faire avec ${s1(aVenir, 'prono')} à venir.` : `Il ${cur ? 'manque' : 'manquait'} <b>${eu(s.obj - fait)}</b>.`}</p></div>` : '') +
+      `<div class="jz-card"><h3>Compte de la semaine ${cur ? '<small>matchs terminés</small>' : ''}</h3>${lig('Chiffre d’affaires', `<b>${eu(s.ca)}</b>`)}${lig(`Achats : ${s1(s.nr, 'prono')}${s.jk ? ' et ' + s1(s.jk, 'joker') : ''}`, '− ' + eu(s.ach))}${lig('<b>Marge brute</b>', `<b>${eus(s.ca - s.ach)}</b>`, 'sep')}${lig('Loyer du magasin', s.offert ? 'offert, semaine d’ouverture' : s.n ? '− ' + eu(s.loyer) : 'aucun, magasin fermé')}${s.prime ? lig('Prime du défi', '+ ' + eu(s.prime)) : ''}${lig('<b>Résultat</b>', `<b class="jz-g ${clr(s.res)}">${eus(s.res)}</b>`, 'sep')}</div>` +
+      (Object.keys(ray).length ? `<div class="jz-card"><h3>Rayons <small>ventes et marge</small></h3>${Object.keys(ray).sort((p, q) => (ray[q].v - ray[q].a) - (ray[p].v - ray[p].a)).map(g => `<div class="jz-ir sep"><span><b>${esc(nomLigue(g))}</b> <small>${s1(ray[g].n, 'prono')}</small></span><span>${eu(ray[g].v)} <b class="jz-mg ${clr(ray[g].v - ray[g].a)}">${eus(ray[g].v - ray[g].a)}</b></span></div>`).join('')}</div>` : '');
+  }
+  function vueMag(C, b) {
+    const nv = niveau(b, Date.now()), lo = prixA(b, Date.now()).lo, nx = MAG[nv + 1], s = C.W[C.W.length - 1], T = trophees(C, b), ok = nx && C.caisse >= nx.c;
+    return `<div class="jz-card"><h3>Agrandir le magasin <small>en caisse ${eu(C.caisse)}</small></h3>${MAG.map((m, i) => `<div class="jz-niv ${i <= nv ? 'on' : ''}"><i>${i <= nv ? '✓' : ''}</i><div><p><b>${m.n}</b><small>${m.c && i > nv ? eu(m.c) + ', ' : ''}loyer ${eu(lo + m.lo)}</small></p>${m.a}</div></div>`).join('')}${nx ? `${jauge2(C.caisse, nx.c)}${ok ? (bUp ? `<p class="jz-p">Acheter « ${nx.n} » pour <b>${eu(nx.c)}</b> ? Le loyer passera à ${eu(lo + nx.lo)} dès lundi prochain.</p><div class="jz-act"><button class="jz-ghost" data-jz="qux">Annuler</button><button class="jz-ok" data-jz="quo">Oui, acheter</button></div>` : `<button class="jz-ok jz-full" data-jz="qu">Acheter « ${nx.n} », ${eu(nx.c)}</button>`) : `<p class="jz-p">Encore <b>${eu(nx.c - C.caisse)}</b> avant « ${nx.n} ».</p>`}` : '<p class="jz-p">Tu as le plus grand magasin. Bravo !</p>'}</div>
+      ${carteOps(b)}<div class="jz-card"><h3>Défi de la semaine <small>prime ${eu(PRIME)}</small></h3><b>${s.defi.t}</b><div class="jz-pas">${Array.from({ length: s.defi.n }, (_, i) => `<i class="${i < s.defi.v ? 'on' : ''}"></i>`).join('')}</div><p class="jz-p">${s.prime ? '<b class="jz-pos">Défi relevé, la prime est en caisse.</b>' : `${Math.min(s.defi.v, s.defi.n)} sur ${s.defi.n}, jusqu’à dimanche soir`}</p></div>
+      <div class="jz-card"><h3>Trophées <small>${T.filter(x => x[2]).length} sur ${T.length}</small></h3><div class="jz-tro">${T.map(x => `<div class="${x[2] ? 'on' : ''}"><b>${x[0]}</b>${x[2] ? 'gagné le ' + jCourt(x[2]) : x[1]}</div>`).join('')}</div></div>`;
+  }
+  const jauge2 = (v, o) => `<div class="jz-jg"><i style="width:${Math.max(0, Math.min(100, 100 * v / o))}%"></i></div>`;
+  function vueBil(C, b) {
+    const p = b.px[b.px.length - 1], st = Object.keys(C.D).reduce((a, j) => { C.D[j].I.forEach(z => { if (!z.fin) { a.n++; a.a += z.a; } }); return a; }, { n: 0, a: 0 });
+    const rg = (k, t) => `<div class="jz-ir sep"><span>${t}</span><span class="jz-rg"><button data-jz="qp" data-k="${k}" data-s="-" aria-label="Baisser : ${t}">−</button><b>${eu(p[k])}</b><button data-jz="qp" data-k="${k}" data-s="+" aria-label="Monter : ${t}">+</button></span></div>`;
+    return `<div class="jz-card"><div class="jz-mut2"><b>En caisse</b></div><div class="jz-ca"><b class="${clr(C.caisse)}">${eu(C.caisse)}</b></div><p class="jz-mut">Magasin ouvert le ${jCourt(jourDe(b.t0))} avec ${eu(CAISSE0)}.${C.caisse < 0 ? ' Tu es à découvert, mais tu peux continuer à jouer.' : ''}</p>${st.n ? lig(`En stock : ${s1(st.n, 'prono')} pas encore réglé${st.n > 1 ? 's' : ''}`, '− ' + eu(st.a) + ' à venir', 'sep') : ''}</div>
+      <div class="jz-card"><h3>Résultat par semaine</h3>${C.W.slice(-10).reverse().map(s => lig(s.w === lundi(C.auj) ? 'Cette semaine' : `${jCourt(s.w)} au ${jCourt(s.js[6])}`, `<b class="${clr(s.res)}">${eus(s.res)}</b>`, 'sep')).join('')}${(b.nv || []).slice().reverse().map((x, i, a) => lig(`Achat : ${MAG[a.length - i].n}, ${jCourt(jourDe(x.t))}`, '− ' + eu(x.p), 'sep')).join('')}</div>
+      <div class="jz-card"><h3>Mes prix</h3>${rg('ac', 'Achat d’un prono')}${rg('jk', 'Achat du joker')}${rg('lo', 'Loyer par semaine')}${rg('ob', 'Objectif par prono')}<p class="jz-mut">Un nouveau prix vaut pour tes prochains pronos, et pour le loyer à partir de lundi.</p></div>`;
+  }
+  function vueBoutique(l) {
+    const b = bq();
+    if (!b) return `<div class="jz-col"><div class="jz-card jz-ouv"><h2>Ma boutique</h2><p>Tes points deviennent ton chiffre d’affaires. C’est une simulation : l’argent est fictif.</p><ul class="jz-ul"><li><b>1 point gagné = 1 €</b> de ventes</li><li>Chaque prono s’achète <b>10 €</b>, le joker <b>10 €</b> de plus</li><li>Objectif : <b>15 €</b> de ventes par prono posé</li><li>Loyer : <b>50 €</b> par semaine où tu joues, le premier est offert</li><li>Un prono ⚠ coûte <b>20 % de moins</b> et se vend <b>25 % plus cher</b>, mais ne rapporte rien si le résultat est faux</li></ul><p>Tu démarres avec <b>200 €</b> en caisse. Seuls les matchs qui commencent après l’ouverture comptent, et tes points ne changent pas.</p><button class="jz-ok jz-full" data-jz="qo">Ouvrir ma boutique</button></div></div>`;
+    const C = compta(l, b);
+    if (large()) return `<div class="jz-3 b"><div class="jz-main">${vueJour(C, b)}${vueBil(C, b)}</div><div class="jz-main">${vueSem(C)}</div><div class="jz-main">${vueMag(C, b)}</div></div>`;
+    return `<div class="jz-seg">${[['jour', 'Jour'], ['sem', 'Semaine'], ['mag', 'Magasin'], ['bil', 'Bilan']].map(t => `<button class="${bT === t[0] ? 'on' : ''}" data-jz="qt" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>${bT === 'sem' ? vueSem(C) : bT === 'mag' ? vueMag(C, b) : bT === 'bil' ? vueBil(C, b) : vueJour(C, b)}`;
+  }
+  function pageTicket(l) {   // ticket du soir : s'affiche tout seul une fois, quand tous les matchs du jour sont finis
+    const b = bq(); if (!b) return ''; const C = compta(l, b), j = bTk && C.D[bTk] && C.D[bTk].n && C.D[bTk].nr === C.D[bTk].n ? bTk : ticketPret(C, b); if (!j) return '';
+    return `<div class="jz-col jz-tkp"><div class="jz-ct"><h2>Ticket du soir</h2></div>${carteTicket(C, b, j)}<button class="jz-ok" data-jz="qf" data-v="${j}">${bTk ? 'Fermer le ticket' : 'Fermer la caisse'}</button></div>`;
+  }
+  function clicBoutique(a, v, k, s) {
+    const b = bq();
+    if (a === 'qo') { if (!b) { const t = Date.now(); sauveBq({ id: BQ, t0: t, px: [{ t, ac: 10, jk: 10, lo: 50, ob: 15 }], nv: [], ops: {}, tk: '' }); vivre(); bT = 'jour'; toast('🏪 Ta boutique est ouverte, avec 200 € en caisse'); } }
+    else if (a === 'qt') { bT = v; lsSet('jz_bt', v); bUp = false; } else if (a === 'qj') bJ = v || null; else if (a === 'qw') bW = v || null;
+    else if (a === 'qk') { bTk = v; window.scrollTo(0, 0); } else if (a === 'qu') bUp = true; else if (a === 'qux') bUp = false;
+    else if (!b) return;
+    else if (a === 'qf') { bTk = null; if (v > (b.tk || '')) { b.tk = v; sauveBq(b); } window.scrollTo(0, 0); }
+    else if (a === 'quo') { const n = MAG[niveau(b, Date.now()) + 1], C = compta(liste(), b); bUp = false; if (n && C.caisse >= n.c) { b.nv = (b.nv || []).concat([{ t: Date.now(), p: n.c }]); sauveBq(b); toast('🎉 Bienvenue dans ton nouveau magasin : ' + n.n); vivre(); } }
+    else if (a === 'qp') { const t = Date.now(), d = b.px[b.px.length - 1], P = { ac: [1, 50, 1], jk: [0, 50, 1], lo: [0, 500, 10], ob: [1, 60, 1] }[k]; if (!P) return; const nx = Object.assign({}, d, { [k]: Math.max(P[0], Math.min(P[1], d[k] + (s === '+' ? P[2] : -P[2]))) }); if (b.px.length > 1 && t - d.t < 6e5 && d.mod) b.px[b.px.length - 1] = nx; else b.px.push(Object.assign(nx, { t, mod: 1 })); sauveBq(b); }
+  }
+
   /* ---------- vues ---------- */
   function entete(T) {
     return `<div class="jz-head">
@@ -315,13 +501,14 @@
     const jusqua = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() + nbj * DAY; })();
     const shown = L.filter(o => o.t < jusqua).sort((a, b) => a.t - b.t);
     let h = '<button class="jz-ghost jz-full jz-coller" data-jz="cop">📋 Coller mes pronos</button>';
+    const B = bq(), CB = B ? compta(l, B) : null; if (B) h += carteOps(B);
     if (sans) h += `<div class="jz-rem">🔔 ${sans} match${sans > 1 ? 's' : ''} sans prono aujourd’hui</div>`;
     else if (L.some(o => jourDe(o.t) === jourDe(now))) h += '<div class="jz-rem ok">✅ Tous tes pronos du jour sont faits</div>';
     if (lgsPres.length > 1) h += `<div class="jz-chr"><button class="jz-chip ${ligue === 'all' ? 'on' : ''}" data-jz="lg" data-v="all">Tous</button>${lgsPres.map(g => `<button class="jz-chip ${ligue === g ? 'on' : ''}" data-jz="lg" data-v="${esc(g)}">${esc(nomLigue(g))}</button>`).join('')}</div>`;
     if (!shown.length) h += `<div class="jz-vide">Aucun match à pronostiquer pour le moment.<br><small>Les matchs viennent de l’onglet Foot de Statify : si la liste est vide, lance « Actualiser » (calendrier ESPN) dans les réglages.</small></div>`;
     const W = large(), S = W ? (shown.find(o => o.k === sel) || shown.find(o => !pris[o.k]) || shown[0]) : null;
     let cur = '';
-    shown.forEach(o => { const j = jourDe(o.t); if (j !== cur) { cur = j; h += `<h3 class="jz-day">${esc(libJour(o.t))}</h3>`; } h += W ? ligneMatch(o, pris[o.k], o === S) : carteProno(o, pris[o.k]); });
+    shown.forEach(o => { const j = jourDe(o.t); if (j !== cur) { cur = j; const q = CB && CB.D[j]; h += `<h3 class="jz-day">${esc(libJour(o.t))}${q && q.n ? `<small>${s1(q.n, 'prono')}, achats ${eu(q.ach)}, objectif ${eu(q.obj)}</small>` : ''}</h3>`; } h += W ? ligneMatch(o, pris[o.k], o === S) : carteProno(o, pris[o.k]); });
     if (L.some(o => o.t >= jusqua)) h += `<button class="jz-ghost jz-full" data-jz="plus">Voir les jours suivants</button>`;
     if (S) return `<div class="jz-3"><div class="jz-main">${h}</div><div class="jz-main jz-fix">${carteProno(S, pris[S.k])}</div><div class="jz-main jz-infos">${infos(S)}</div></div>`;
     return h;
@@ -329,7 +516,8 @@
   function vueCours(l) {
     const idx = index(), a = l.filter(x => !x.r).map(x => ({ x, o: idx[x.id] })).filter(z => z.o && verrou(z.o.t, z.o.m)).sort((p, q) => p.o.t - q.o.t);
     if (!a.length) return '<div class="jz-vide">Aucun match en cours ou en attente de résultat.</div>';
-    return a.map(z => carteProno(z.o, z.x)).join('');
+    const B = bq(), C = B ? compta(l, B) : null;
+    return (C && C.D[C.auj] && C.D[C.auj].nl ? evCarte() + carteCA(C, C.auj) : '') + a.map(z => carteProno(z.o, z.x)).join('');
   }
   function vueRes(l) {
     const r = l.filter(x => x.r).sort((a, b) => Date.parse(b.d) - Date.parse(a.d));
@@ -365,7 +553,7 @@
       <li><b>Score exact : 30 pts</b> (le seul pronostic obligatoire)</li>
       <li>Sinon : bon vainqueur ou nul <b>+5</b>, et bon écart de buts <b>+10</b> en plus</li>
       <li>Bonus facultatifs, sans pénalité : les deux équipes marquent <b>+5</b> · plus/moins de 2,5 buts <b>+5</b> · score à la mi-temps <b>+15</b> (résultat seul <b>+5</b>). Les deux premiers se cochent tout seuls d’après ton score, et tu peux les changer.</li>
-      <li>⭐ Joker : un match par jour dont les points sont <b>×2</b></li>
+      <li>⭐ Joker : un match par jour dont les points sont <b>×2</b> (deux le samedi et le dimanche avec la boutique agrandie)</li>
       <li>Série : 3 bons résultats d’affilée <b>+10</b>, 5 d’affilée <b>+25</b> · journée parfaite (2 matchs ou plus) <b>+20</b></li>
       <li>Modifiable jusqu’au coup d’envoi, puis verrouillé. Score des 90 minutes + arrêts de jeu (pas de prolongation ni tirs au but). Match reporté : pas de point et prono effacé.</li></ul></div>`;
   }
@@ -373,16 +561,17 @@
   function html(l) {
     const T = totaux(l), nC = l.filter(x => !x.r && index()[x.id] && verrou(index()[x.id].t, index()[x.id].m)).length;
     const trois = tab === 'todo' && large();
-    const tabs = [['todo', 'À pronostiquer'], ['cours', 'En cours' + (nC ? ' (' + nC + ')' : '')], ['res', 'Résultats'], ['rec', 'Records']];
+    const tabs = [['todo', window.innerWidth < 700 ? 'À jouer' : 'À pronostiquer'], ['cours', 'En cours' + (nC ? ' (' + nC + ')' : '')], ['res', 'Résultats'], ['bou', 'Boutique'], ['rec', 'Records']];
     if (col) return `<div class="jz">${vueColler(l)}</div>`;
-    let corps = tab === 'cours' ? vueCours(l) : tab === 'res' ? vueRes(l) : tab === 'rec' ? vueRecords(T) : vueTodo(l);
-    return `<div class="jz">${entete(T)}<div class="jz-tabs">${tabs.map(t => `<button class="${tab === t[0] ? 'on' : ''}" data-jz="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>
-      <div class="jz-grid ${trois || tab === 'rec' ? 'un' : ''}"><div class="jz-main">${corps}</div>${tab === 'rec' || trois ? '' : `<aside class="jz-side">${regles()}</aside>`}</div></div>`;
+    const tk = pageTicket(l); if (tk) return `<div class="jz">${tk}</div>`;
+    let corps = tab === 'bou' ? vueBoutique(l) : tab === 'cours' ? vueCours(l) : tab === 'res' ? vueRes(l) : tab === 'rec' ? vueRecords(T) : vueTodo(l);
+    return `<div class="jz">${tab === 'bou' ? '' : entete(T)}<div class="jz-tabs">${tabs.map(t => `<button class="${tab === t[0] ? 'on' : ''}" data-jz="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>
+      <div class="jz-grid ${trois || tab === 'rec' || tab === 'bou' ? 'un' : ''}"><div class="jz-main">${corps}</div>${tab === 'rec' || tab === 'bou' || trois ? '' : `<aside class="jz-side">${regles()}</aside>`}</div></div>`;
   }
 
   function rendre(v) {
     if (!v) v = $('view'); if (!v) return;
-    regler();
+    regler(); try { vivre(); } catch (e) { console.error(e); }
     css();
     if (col && !col.rows && document.activeElement && document.activeElement.id === 'jzTxt' && v.contains(document.activeElement)) return;   // on ne coupe pas la saisie en cours
     const l = liste(), h = html(l);
@@ -407,7 +596,8 @@
       else if (a === 'cmod') col.rows = null; else if (a === 'cx' && r) r.x = 1; else if (a === 'cch' && r) { col.rows.forEach(z => { if (z !== r && z.k === v) z.x = 1; }); r.k = v; } else if (a === 'cok') validerColle();
       rerendre(); return;
     }
-    if (a === 'tab') { tab = v; lsSet('jz_tab', tab); window.scrollTo(0, 0); }
+    if (a[0] === 'q') { clicBoutique(a, v, k, s); rerendre(); return; }
+    if (a === 'tab') { bUp = false; bJ = bW = null; tab = v; lsSet('jz_tab', tab); window.scrollTo(0, 0); }
     else if (a === 'lg') { ligue = v; lsSet('jz_lg', v); }
     else if (a === 'plus') nbj += 3;
     else if (a === 'resplus') nbRes += 30;
@@ -420,16 +610,18 @@
     else if (a === 'hon') d.ht = { h: 0, a: 0 };
     else if (a === 'hoff') d.ht = null;
     else if (a === 'hup' || a === 'hdn') { d.ht[s] = Math.max(0, Math.min(10, d.ht[s] + (a === 'hup' ? 1 : -1))); }
+    else if (a === 'rq') d.rq = +v;
     else if (a === 'jk') d.jk = d.jk ? 0 : 1;
     else if (a === 'same') { const z = dernier(); if (z) { d.h = z.h; d.a = z.a; d.t = 1; d.more = true; auto(d); } }
     else if (a === 'del') { if (!verrou(o.t, o.m)) { ecrire(l.filter(z => z.id !== k)); delete DR[k]; toast('Prono retiré'); } }
     else if (a === 'save') sauve(o, d, l);
     rerendre();
   }
-  function prendreJoker(o, l) {   // un seul joker par jour ; impossible de le reprendre sur un match déjà commencé
-    const j = jourDe(o.t), autres = l.filter(z => z.id !== o.k && z.jk && jourDe(Date.parse(z.d)) === j);
-    if (autres.some(z => z.r || (index()[z.id] && verrou(index()[z.id].t, index()[z.id].m)))) return false;
-    autres.forEach(z => { z.jk = 0; }); return true;
+  function prendreJoker(o, l) {   // un joker par jour (deux le week-end avec la boutique agrandie) ; un joker déjà lancé ne se reprend pas
+    const j = jourDe(o.t), cap = niveau(bq(), Date.now()) >= 1 && [0, 6].includes(new Date(o.t).getDay()) ? 2 : 1, autres = l.filter(z => z.id !== o.k && z.jk && jourDe(Date.parse(z.d)) === j);
+    const lance = z => z.r || (index()[z.id] && verrou(index()[z.id].t, index()[z.id].m)), libres = autres.filter(z => !lance(z)).sort((a, b) => (a.t || 0) - (b.t || 0)); let n = autres.length;
+    if (n - libres.length >= cap) return false;
+    while (n >= cap && libres.length) { libres.shift().jk = 0; n--; } return true;
   }
   function fabrique(o, d) {
     const m = o.m, it = { id: o.k, lg: o.lg, hn: m.hn, an: m.an, d: m.d, h: d.h, a: d.a, t: Date.now() };
@@ -535,7 +727,29 @@
     .jz .jz-x{width:36px;height:40px;padding:0;border-radius:10px;background:none!important;border:0!important;color:var(--mut)!important;font-size:15px;flex:none}
     .jz-col>.jz-ok{flex:none}.jz-bas{position:sticky;bottom:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px}
     @media(max-width:700px){.jz-bas{position:fixed;left:10px;right:10px;bottom:76px;z-index:40;box-shadow:0 4px 18px rgba(0,0,0,.18)}.jz-col{padding-bottom:90px}}
-    #jzToast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);max-width:92vw;background:var(--txt);color:var(--bg);padding:11px 16px;border-radius:12px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:200}
+    .jz-pos{color:var(--ok)!important}.jz-neg{color:var(--bad)!important}.jz-g{font-size:18px}.jz-mut2{color:var(--mut)}.jz-p{margin:8px 0 0;font-size:14px;line-height:1.45}
+    .jz-ir.sep{border-top:1px solid var(--line);padding-top:8px;margin-top:4px}.jz-ir>span:last-child,.jz-ir>b{white-space:nowrap}.jz-ir small{font-size:13px}.jz-mg{display:inline-block;min-width:62px;text-align:right}
+    .jz-3.b{grid-template-columns:repeat(3,minmax(0,1fr))}
+    @media(max-width:700px){.jz-tabs{gap:4px}.jz-tabs button{flex:1 1 auto;padding:10px 3px;font-size:13px}}
+    .jz-seg{display:flex;gap:6px}.jz .jz-seg button{flex:1;min-height:42px;padding:8px 2px;border-radius:12px;font-size:14px;font-weight:700;background:var(--card)!important;color:var(--mut)!important}.jz .jz-seg button.on{background:color-mix(in srgb,var(--acc) 18%,var(--card))!important;color:var(--txt)!important;border-color:var(--acc)!important}
+    .jz-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}.jz-nav b{font-size:17px}.jz .jz-nav button{width:44px;height:42px;padding:0;border-radius:12px;font-size:22px;line-height:1;background:var(--card)!important}.jz .jz-nav button:disabled{opacity:.35;cursor:default}
+    .jz-ca{display:flex;justify-content:space-between;align-items:flex-end}.jz-ca>b{font-size:42px;line-height:1.15}.jz-ca>span{font-size:20px;font-weight:800}
+    .jz-jg{position:relative;height:12px;border-radius:9px;background:var(--field);margin:10px 0 7px}.jz-jg i{display:block;height:12px;border-radius:9px;background:var(--acc)}.jz-jg u{position:absolute;left:80%;top:-4px;width:3px;height:20px;background:var(--txt)}
+    .jz-k3{display:flex;gap:8px}.jz-k3 div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 6px;text-align:center;font-size:13px;color:var(--mut)}.jz-k3 b{display:block;font-size:19px;color:var(--txt)}
+    .jz-ev{background:var(--txt);color:var(--bg);border-radius:12px;padding:11px 14px;font-size:14px;line-height:1.4}
+    .jz-tag{display:inline-block;font-style:normal;font-size:12px;font-weight:800;border-radius:7px;padding:2px 7px;margin-left:6px;white-space:nowrap;color:var(--txt);background:color-mix(in srgb,var(--warn) 22%,var(--card))}.jz-tag.p{background:color-mix(in srgb,var(--blue) 22%,var(--card))}
+    .jz-ops>div{display:flex;gap:8px}.jz-ops p{flex:1;margin:0;border-radius:12px;padding:10px;font-size:13px;line-height:1.35;background:color-mix(in srgb,var(--warn) 16%,var(--card))}.jz-ops p.p{background:color-mix(in srgb,var(--blue) 14%,var(--card))}.jz-ops p.off{background:var(--field);color:var(--mut)}.jz-ops b{display:block;font-size:15px}
+    .jz-px{display:flex;gap:8px}.jz .jz-px button{flex:1;text-align:left;padding:10px;border-radius:12px;font-size:13px;font-weight:500;line-height:1.35;white-space:normal;background:var(--card)!important}.jz .jz-px button.on{outline:2px solid var(--acc);outline-offset:-2px;background:color-mix(in srgb,var(--acc) 9%,var(--card))!important}.jz-px b{display:block;font-size:15px}
+    .jz-day small{display:block;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;margin-top:2px}
+    .jz-tkp{max-width:460px}.jz-tk{background:var(--card);border-radius:6px;padding:20px 18px;box-shadow:0 6px 22px rgba(10,25,44,.16)}.jz-tk .h{text-align:center}.jz-tk .h b{display:block;font-size:19px}.jz-tk .h span{font-size:13px;color:var(--mut)}.jz-tk hr{border:0;border-top:2px dashed var(--line);margin:10px 0}
+    .jz-bar{display:flex;gap:6px}.jz-bar>div{flex:1;text-align:center;font-size:12px;min-width:0}.jz-bar .b{height:140px;position:relative;border-bottom:1px solid var(--line)}.jz-bar .b i{position:absolute;left:14%;right:14%;bottom:0;border-radius:5px 5px 0 0;background:#7f96ab}.jz-bar .b i.ok,.jz-leg i.ok{background:var(--ok)}.jz-bar .b u{position:absolute;left:0;right:0;height:3px;background:var(--txt)}.jz-bar span{display:block;color:var(--mut);margin-top:5px}.jz-bar b{white-space:nowrap}
+    .jz-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:10px}.jz-leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;background:#7f96ab}.jz-leg u{display:inline-block;width:14px;height:3px;margin:0 5px 4px 0;background:var(--txt)}
+    .jz-niv{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}.jz-niv>i{width:24px;height:24px;flex:none;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;box-sizing:border-box}.jz-niv.on>i{background:var(--acc);border-color:var(--acc);color:var(--onacc)}.jz-niv>div{flex:1}.jz-niv p{display:flex;justify-content:space-between;gap:8px;margin:0 0 2px;font-size:15px}.jz-niv small{font-size:13px;color:var(--mut)}
+    .jz-pas{display:flex;gap:5px;margin-top:9px}.jz-pas i{flex:1;height:10px;border-radius:9px;background:var(--line)}.jz-pas i.on{background:var(--acc)}
+    .jz-tro{display:grid;grid-template-columns:1fr 1fr;gap:8px}.jz-tro div{border-radius:12px;padding:9px 10px;font-size:13px;line-height:1.3;background:var(--field);color:var(--mut)}.jz-tro div.on{background:color-mix(in srgb,var(--ok) 18%,var(--card));color:var(--txt)}.jz-tro b{display:block;font-size:14px}
+    .jz-rg{display:flex;align-items:center;gap:6px}.jz-rg b{min-width:52px;text-align:center}.jz .jz-rg button{width:42px;height:40px;padding:0;border-radius:10px;font-size:18px;font-weight:800}
+    .jz-ouv h2{margin:0 0 6px;font-size:22px}.jz-ouv p{font-size:15px;line-height:1.45}.jz-bas .jz-p{flex-basis:100%;margin:0}
+    #jzToast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);width:max-content;max-width:92vw;box-sizing:border-box;background:var(--txt);color:var(--bg);padding:11px 16px;border-radius:12px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:200}
     #jzToast.on{opacity:1;transform:translate(-50%,0)}`;
     document.head.appendChild(s);
   }
@@ -543,11 +757,11 @@
   let _w = large(); window.addEventListener('resize', () => { if (large() !== _w) { _w = large(); rerendre(); } });
 
   /* ---------- rafraîchissement régulier (verrouillage, règlement) ---------- */
-  setInterval(() => { try { if (document.hidden) return; if (regler() || (window.__pzVue && $('view') && $('view').querySelector('.jz'))) rerendre(); } catch (e) {} }, 30000);
+  setInterval(() => { try { if (document.hidden) return; const c = regler(); vivre(); if (c || (window.__pzVue && $('view') && $('view').querySelector('.jz'))) rerendre(); } catch (e) {} }, 30000);
 
   /* jour en cours : nombre de matchs sans prono (pastille sur l'onglet) */
   function sansProno() {
     try { const pris = new Set(liste().map(x => x.id)), j = jourDe(Date.now()); return Object.values(index()).filter(o => jourDe(o.t) === j && !verrou(o.t, o.m) && !reporte(o.m) && !pris.has(o.k)).length; } catch (e) { return 0; }
   }
-  window.JEU = { on: true, render: rendre, regler, sansProno, liste, totaux: () => totaux(liste()), calc, scoreFinal, lireListe };
+  window.JEU = { on: true, render: rendre, regler, sansProno, liste, totaux: () => totaux(liste()), calc, scoreFinal, lireListe, boutique: () => { const b = bq(); return b ? { b, C: compta(liste(), b), T: trophees(compta(liste(), b), b) } : null; }, vivre };
 })();

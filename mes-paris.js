@@ -70,7 +70,7 @@
   const pAff = b => { let t = String(b.prono || '');
     if ((/btts/i.test(t) || /^btts$/i.test(String(b.market || ''))) && t.length < 45) { if (/\b(non|no)\b/i.test(t)) t = 'Une équipe ne marque pas'; else if (/\b(oui|yes)\b/i.test(t)) t = 'Les deux équipes marquent'; } return estMT(b) && !/\(mt\)|\bmt\b|mi-temps|1[eè]re/i.test(t) ? t + ' (MT)' : t; };
   const _dl = new Set();
-  window.pzMT = m => scoreMT(m); window.pzReporte = m => reporte(m);
+  window.pzMT = m => { const r = scoreMT(m); if (r || !m) return r; const e = extListe().find(z => z.id === 'x' + m.id); return e ? scoreMT(e) : null; }; window.pzReporte = m => reporte(m);
   function scoreMT(m) {
     if (!m || m.st === 'pre' || reporte(m)) return null;
     const per = +m.per || 0, fini = m.done || m.st === 'post', hs = +m.hs || 0, as = +m.as || 0;
