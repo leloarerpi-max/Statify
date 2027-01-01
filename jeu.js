@@ -128,14 +128,15 @@
   }
   function lireListe(txt) {
     const reS = () => /(^|[^\d\-–—:.\/])(\d{1,2})\s*[-–—:]\s*(\d{1,2})(?![\d\/]|\s*[-–—:]\s*\d)/g, seul = l => /\d/.test(l) && !/[a-zà-ÿ]/i.test(l.replace(reS(), ' '));
-    const brutes = String(txt || '').split(/\r?\n/).map(l => l.replace(/\*\*|__|`/g, '').replace(/^\s*(?:[•·*>]|[-–—](?=\s)|\d{1,2}[.)](?=\s+[^F]))\s*/, '').replace(/\|/g, '\t').trim()).filter(l => l && !/^[\s\-–—:\t=]+$/.test(l));
+    const brutes = String(txt || '').split(/\r?\n/).map(l => l.replace(/\*\*|__|`/g, '').replace(/^\s*(?:[•·*>]|[-–—](?=\s)|\d{1,2}[.)](?=\s+[^F]))\s*/, '').replace(/\|/g, '\t').trim().replace(/^\d{1,2}\s?[h:]\s?\d{2}(?!\d)\s*/i, '')).filter(l => l && !/^[\s\-–—:\t=]+$/.test(l));
     // certains copier-coller mettent chaque case du tableau sur sa propre ligne : on recolle
-    const L = []; brutes.forEach(l => { if (L.length && (seul(l) || /^[⚠⭐\ufe0f\s]+$/.test(l)) && /\S\s*(?:[-–—]|\bvs?\b)\s*\S/i.test(L[L.length - 1])) L[L.length - 1] += '\t' + l; else L.push(l); });
-    let jour = 0, inv = false; const out = [];
+    const L = []; brutes.forEach(l => { if (L.length && (seul(l) || /^[⚠⭐\ufe0f\s]+$/.test(l) || /^risqu[ée]e?$/i.test(l)) && /\S\s*(?:[-–—]|\bvs?\b)\s*\S/i.test(L[L.length - 1])) L[L.length - 1] += '\t' + l; else L.push(l); });
+    let jour = 0, inv = false, colR = false; const out = [];
     L.forEach(l => {
       const t = sansAcc(l), sc = [...l.matchAll(reS())].map(x => ({ i: x.index + x[1].length, n: x[0].length - x[1].length, v: [+x[2], +x[3]] }));
-      if (!sc.length) { if (/score|final/.test(t) && /mi[- ]?temps|\bmt\b/.test(t)) { inv = t.search(/final/) >= 0 && t.search(/final/) < t.search(/mi[- ]?temps|\bmt\b/); return; } const j = dateTitre(l); if (j) jour = j; if (!/\s[-–—]\s|\svs?\.?\s/i.test(l) || j) return; out.push({ l, err: 'Je ne vois pas de score sur cette ligne.' }); return; }
-      const net = x => x.replace(/[⚠⭐\ufe0f]/gu, ' ').replace(/\b(mi-temps|mt|score final|final)\b\s*:?/gi, ' ').replace(/^[\s:;,()\t]+|[\s:;,()\t–—-]+$/g, '').trim();
+      if (!sc.length) { if (/\brisque/.test(t) && /score|final|match/.test(t)) colR = true; if (/score|final/.test(t) && /mi[- ]?temps|\bmt\b/.test(t)) { inv = t.search(/final/) >= 0 && t.search(/final/) < t.search(/mi[- ]?temps|\bmt\b/); return; } const j = dateTitre(l); if (j) jour = j; if (!/\s[-–—]\s|\svs?\.?\s/i.test(l) || j) return; out.push({ l, err: 'Je ne vois pas de score sur cette ligne.' }); return; }
+      const fin = sansAcc(l.slice(sc[sc.length - 1].i + sc[sc.length - 1].n)), risque = /⚠/.test(l) || (/\brisque/.test(fin) && !/\b(non|pas|peu|sans|faible|aucun)\b/.test(fin)) || (colR && /\boui\b/.test(fin));
+      const net = x => x.replace(/\b(?:non |pas |peu )?risqu[ée]e?(?![a-zà-ÿ])/gi, ' ').replace(/[⚠⭐\ufe0f]/gu, ' ').replace(/\b(mi-temps|mt|score final|final)\b\s*:?/gi, ' ').replace(/^[\s:;,()\t]+|[\s:;,()\t–—-]+$/g, '').trim();
       let av = net(l.slice(0, sc[0].i)), e = av.split(/\s+[-–—]\s+|\s+vs?\.?\s+/i);
       if (e.length < 2) { const ap = net(l.slice(sc[0].i + sc[0].n).split(/[\t(]/)[0]); if (av && /[a-zà-ÿ]{2}/i.test(ap)) { e = [av, ap]; } }   // « Leeds 2-1 Everton »
       if (e.length < 2 || !e[0].trim() || !e[1].trim()) { out.push({ l, err: 'Je ne reconnais pas les deux équipes.' }); return; }
@@ -143,7 +144,7 @@
       if (ht && (inv || (e[1] && !av.includes(e[1])))) [f, ht] = [ht, f];   // colonnes inversées, ou « Leeds 2-1 Everton (1-0) »
       let note = ''; if (ht && (ht[0] > f[0] || ht[1] > f[1]) && f[0] <= ht[0] && f[1] <= ht[1]) { [f, ht] = [ht, f]; note = 'mi-temps et score final remis dans l’ordre'; }
       if (ht && (ht[0] > f[0] || ht[1] > f[1])) { ht = null; note = 'mi-temps impossible, ignorée'; }
-      out.push({ l, hn: e[0].trim(), an: e[1].trim(), f, ht, note, rq: /⚠/.test(l), jk: /⭐/.test(l), jour });
+      out.push({ l, hn: e[0].trim(), an: e[1].trim(), f, ht, note, rq: risque, jk: /⭐/.test(l), jour });
     });
     return out;
   }
@@ -175,11 +176,11 @@
       const it = fabrique(o, d); if (i >= 0) l[i] = it; else l.unshift(it); delete DR[r.k];
     });
     ecrire(l); col = null; tab = 'todo'; lsSet('jz_tab', tab); window.scrollTo(0, 0);
-    toast('✅ ' + bons.length + ' prono' + (bons.length > 1 ? 's enregistrés' : ' enregistré') + (nj ? ' · joker déjà joué ce jour-là : ignoré' : ''));
+    toast('✅ ' + bons.length + ' prono' + (bons.length > 1 ? 's enregistrés' : ' enregistré') + (nj ? ' · joker déjà joué ce jour-là : ignoré' : '') + (bq() ? ' · en caisse ' + eu(enCaisse()) : ''));
   }
   function vueColler(l) {
     const ht = t => `<div class="jz-ct"><h2>${t}</h2><button class="jz-more" data-jz="cfer">Fermer</button></div>`;
-    if (!col.rows) return `<div class="jz-col">${ht('Coller mes pronos')}<div class="jz-card"><label for="jzTxt">Colle ta liste : une ligne par match, avec la mi-temps puis le score final.</label><textarea id="jzTxt" rows="14" spellcheck="false" placeholder="Demain, Premier League&#10;Brighton – Man. United   1-0   2-1&#10;Sunderland – Hull   0-0   1-2 ⚠️">${esc(col.txt)}</textarea><p class="jz-mut">⚠️ = prono risqué · ⭐ = joker du jour · la mi-temps est facultative</p>${col.err ? `<p class="jz-cerr" role="alert">${esc(col.err)}</p>` : ''}</div><button class="jz-ok" data-jz="clire">Lire la liste</button></div>`;
+    if (!col.rows) return `<div class="jz-col">${ht('Coller mes pronos')}<div class="jz-card"><label for="jzTxt">Colle ta liste : une ligne par match, avec la mi-temps puis le score final.</label><textarea id="jzTxt" rows="14" spellcheck="false" placeholder="Demain, Premier League&#10;Brighton – Man. United   1-0   2-1&#10;Sunderland – Hull   0-0   1-2 ⚠️">${esc(col.txt)}</textarea><p class="jz-mut">⚠️ ou « Risqué » = prono risqué · ⭐ = joker du jour · la mi-temps est facultative</p>${col.err ? `<p class="jz-cerr" role="alert">${esc(col.err)}</p>` : ''}</div><button class="jz-ok" data-jz="clire">Lire la liste</button></div>`;
     const idx = index(), R = col.rows, tot = R.length, ok = R.filter(r => !r.x && etatLigne(r) === 'ok'), pris = {}; l.forEach(x => { pris[x.id] = x; });
     const trouves = R.filter(r => r.k).length, nRempl = ok.filter(r => pris[r.k]).length;
     const pb = R.map((r, i) => ({ r, i, e: etatLigne(r) })).filter(z => z.e !== 'ok' && !z.r.x).map(({ r, i, e }) => {
@@ -192,7 +193,7 @@
       const d = { h: r.f[0], a: r.f[1] }; auto(d); const p = pris[r.k];
       const sous = [d.bt === 'o' ? 'les deux marquent' : 'une équipe ne marque pas', d.ou === 'p' ? '+2,5 buts' : '−2,5 buts'].join(', ');
       return `<div class="jz-cl"><div><b>${esc(o.m.hn)} – ${esc(o.m.an)}${r.rq ? ' <i class="jz-rq">⚠</i>' : ''}${r.jk ? ' ⭐' : ''}</b><small>${fmtH(o.t)} · ${sous}</small>${p && (p.h !== r.f[0] || p.a !== r.f[1]) ? `<small class="jz-rq">remplace ton ${p.h} – ${p.a}</small>` : ''}${r.note ? `<small class="jz-rq">${esc(r.note)}</small>` : ''}</div>${r.ht ? `<small>MT ${r.ht[0]} – ${r.ht[1]}</small>` : ''}<strong>${r.f[0]} – ${r.f[1]}</strong><button class="jz-x" data-jz="cx" data-i="${i}" aria-label="Retirer ${esc(o.m.hn)} – ${esc(o.m.an)}">✕</button></div>`; }).join('')}</div>`; }).join('');
-    return `<div class="jz-col">${ht('Vérifie avant de valider')}<div class="jz-rem ${trouves === tot ? 'ok' : ''}">${trouves} match${trouves > 1 ? 's' : ''} trouvé${trouves > 1 ? 's' : ''} sur ${tot}${nRempl ? ` · ${nRempl} déjà pronostiqué${nRempl > 1 ? 's' : ''}, ${nRempl > 1 ? 'ils seront remplacés' : 'il sera remplacé'}` : ''}</div>${pb}${gr}<div class="jz-act jz-bas">${bq() && ok.length ? `<p class="jz-p">Achats : <b>${eu(ok.reduce((a, r) => { const o = idx[r.k], b = bq(); return o.t >= b.t0 ? a + achat(b, { d: o.m.d, t: Date.now(), rq: r.rq, jk: r.jk || (pris[r.k] && pris[r.k].jk) }) : a; }, 0))}</b></p>` : ''}<button class="jz-ghost" data-jz="cmod">Modifier le texte</button><button class="jz-ok" data-jz="cok" ${ok.length ? '' : 'disabled'}>${ok.length ? 'Valider ' + (ok.length > 1 ? 'les ' + ok.length + ' pronos' : 'le prono') : 'Rien à valider'}</button></div></div>`;
+    return `<div class="jz-col">${ht('Vérifie avant de valider')}<div class="jz-rem ${trouves === tot ? 'ok' : ''}">${trouves} match${trouves > 1 ? 's' : ''} trouvé${trouves > 1 ? 's' : ''} sur ${tot}${nRempl ? ` · ${nRempl} déjà pronostiqué${nRempl > 1 ? 's' : ''}, ${nRempl > 1 ? 'ils seront remplacés' : 'il sera remplacé'}` : ''}</div>${pb}${gr}<div class="jz-act jz-bas">${(() => { const b = bq(); if (!b || !ok.length) return ''; let n = 0, v = 0; ok.forEach(r => { const o = idx[r.k], p = pris[r.k]; if (o.t < b.t0) return; n += achat(b, { d: o.m.d, t: Date.now(), rq: r.rq, jk: r.jk || (p && p.jk) }); if (p) v += achat(b, p); }); return `<p class="jz-p">Achats : <b>${eu(n)}</b>${v ? ', dont ' + eu(v) + ' déjà payés' : ''}. En caisse après : <b>${eu(enCaisse() - n + v)}</b></p>`; })()}<button class="jz-ghost" data-jz="cmod">Modifier le texte</button><button class="jz-ok" data-jz="cok" ${ok.length ? '' : 'disabled'}>${ok.length ? 'Valider ' + (ok.length > 1 ? 'les ' + ok.length + ' pronos' : 'le prono') : 'Rien à valider'}</button></div></div>`;
   }
   document.addEventListener('input', e => { if (col && e.target && e.target.id === 'jzTxt') col.txt = e.target.value; });
 
@@ -305,8 +306,8 @@
   function dernier() { const l = liste().slice().sort((a, b) => (b.t || 0) - (a.t || 0)); return l[0] || null; }
 
   /* ---------- Ma boutique (simulation en argent fictif : 1 point gagné = 1 € de ventes) ---------- */
-  const BQ = '__bq', CAISSE0 = 200;
-  const MAG = [{ n: 'Stand de marché', c: 0, lo: 0, a: 'Un joker par jour.' }, { n: 'Boutique', c: 800, lo: 70, a: 'Un deuxième joker le samedi et le dimanche.' }, { n: 'Grand magasin', c: 2500, lo: 200, a: 'Deux championnats en promo au lieu d’un.' }];
+  const BQ = '__bq', CAISSE0 = 500;
+  const MAG = [{ n: 'Stand de marché', c: 0, lo: 0, a: 'Un joker par jour.' }, { n: 'Boutique', c: 1100, lo: 70, a: 'Un deuxième joker le samedi et le dimanche.' }, { n: 'Grand magasin', c: 2800, lo: 200, a: 'Deux championnats en promo au lieu d’un.' }];
   const PRIME = 40;
   function bq() { const S = lireS(); return (Array.isArray(S.jeu) ? S.jeu : []).find(x => x && x.id === BQ) || null; }
   function sauveBq(b) { const S = lireS(); S.jeu = (Array.isArray(S.jeu) ? S.jeu : []).filter(x => x && x.id !== BQ).concat([b]); lsSet(KEY, JSON.stringify(S)); }
@@ -367,14 +368,16 @@
     const W = [], w0 = lundi(jourDe(b.t0)); let caisse = CAISSE0;
     for (let w = w0, i = 0; w <= lundi(auj) && i < 600; w = plusJ(w, 7), i++) {
       const js = [0, 1, 2, 3, 4, 5, 6].map(k => plusJ(w, k)), Ds = js.map(j => D[j] || jourVide()), som = k => Ds.reduce((a, d) => a + d[k], 0), I = Ds.flatMap(d => d.I).filter(z => z.fin);
-      const s = { w, js, Ds, n: som('n'), nr: som('nr'), ca: som('ca'), ach: som('achR'), obj: som('obj'), jk: Ds.reduce((a, d) => a + d.I.filter(z => z.fin && z.x.jk).length, 0), I };
+      const s = { w, js, Ds, n: som('n'), nr: som('nr'), ca: som('ca'), ach: som('ach'), obj: som('obj'), jk: som('jk'), I };
       const nv = niveau(b, debut(w)); s.loyer = w === w0 || !s.n ? 0 : prixA(b, debut(w)).lo + MAG[nv].lo; s.offert = w === w0;
       const df = DEFIS[hach(w + 'defi') % DEFIS.length]; s.defi = { t: df.t, n: df.n, v: df.f(I, Ds) }; s.prime = s.defi.v >= df.n ? PRIME : 0;
       s.res = s.ca - s.ach - s.loyer + s.prime; caisse += s.res; W.push(s);
     }
     (b.nv || []).forEach(x => { caisse -= x.p; });
+    Object.keys(D).forEach(j => { if (lundi(j) > lundi(auj)) caisse -= D[j].ach; });   // pronos déjà payés pour les semaines suivantes
     return { D, W, caisse, auj };
   }
+  const enCaisse = () => { const b = bq(); return b ? compta(liste(), b).caisse : 0; };
   function trophees(C, b) {
     const js = Object.keys(C.D).sort(), I = js.flatMap(j => C.D[j].I.filter(z => z.fin).map(z => Object.assign({ j }, z)));
     const jour = f => js.find(j => f(C.D[j])) || null, item = f => (I.find(f) || {}).j || null, fin = d => d.n && d.nr === d.n, sem = f => { const s = C.W.find(f); return s ? plusJ(s.w, 6) < C.auj ? plusJ(s.w, 6) : C.auj : null; };
@@ -450,8 +453,8 @@
     return navi('qw', i > 0 ? C.W[i - 1].w : '', cur ? 'Cette semaine' : `${jCourt(s.w)} au ${jCourt(s.js[6])}`, i < C.W.length - 1 ? C.W[i + 1].w : '') +
       `<div class="jz-card"><h3>Chiffre d’affaires par jour</h3><div class="jz-bar">${bars}</div><div class="jz-leg"><span><i class="ok"></i>objectif atteint</span><span><i></i>en dessous</span><span><u></u>objectif</span></div></div>` +
       (s.obj ? `<div class="jz-card">${lig('Objectif de la semaine', `<b>${eu(s.obj)}</b>`)}${jauge(fait, s.obj)}<p class="jz-p">${eu(fait)} réalisés. ${fait >= s.obj ? '<b class="jz-pos">Objectif atteint.</b>' : aVenir ? `Il te reste <b>${eu(s.obj - fait)}</b> à faire avec ${s1(aVenir, 'prono')} à venir.` : `Il ${cur ? 'manque' : 'manquait'} <b>${eu(s.obj - fait)}</b>.`}</p></div>` : '') +
-      `<div class="jz-card"><h3>Compte de la semaine ${cur ? '<small>matchs terminés</small>' : ''}</h3>${lig('Chiffre d’affaires', `<b>${eu(s.ca)}</b>`)}${lig(`Achats : ${s1(s.nr, 'prono')}${s.jk ? ' et ' + s1(s.jk, 'joker') : ''}`, '− ' + eu(s.ach))}${lig('<b>Marge brute</b>', `<b>${eus(s.ca - s.ach)}</b>`, 'sep')}${lig('Loyer du magasin', s.offert ? 'offert, semaine d’ouverture' : s.n ? '− ' + eu(s.loyer) : 'aucun, magasin fermé')}${s.prime ? lig('Prime du défi', '+ ' + eu(s.prime)) : ''}${lig('<b>Résultat</b>', `<b class="jz-g ${clr(s.res)}">${eus(s.res)}</b>`, 'sep')}</div>` +
-      (Object.keys(ray).length ? `<div class="jz-card"><h3>Rayons <small>ventes et marge</small></h3>${Object.keys(ray).sort((p, q) => (ray[q].v - ray[q].a) - (ray[p].v - ray[p].a)).map(g => `<div class="jz-ir sep"><span><b>${esc(nomLigue(g))}</b> <small>${s1(ray[g].n, 'prono')}</small></span><span>${eu(ray[g].v)} <b class="jz-mg ${clr(ray[g].v - ray[g].a)}">${eus(ray[g].v - ray[g].a)}</b></span></div>`).join('')}</div>` : '');
+      `<div class="jz-card"><h3>Compte de la semaine ${s.nr < s.n ? '<small>pour l’instant</small>' : ''}</h3>${lig('Chiffre d’affaires', `<b>${eu(s.ca)}</b>`)}${lig(`Achats : ${s1(s.n, 'prono')}${s.jk ? ' et ' + s1(s.jk, 'joker') : ''}`, '− ' + eu(s.ach))}${lig('<b>Marge brute</b>', `<b>${eus(s.ca - s.ach)}</b>`, 'sep')}${lig('Loyer du magasin', s.offert ? 'offert, semaine d’ouverture' : s.n ? '− ' + eu(s.loyer) : 'aucun, magasin fermé')}${s.prime ? lig('Prime du défi', '+ ' + eu(s.prime)) : ''}${lig('<b>Résultat</b>', `<b class="jz-g ${clr(s.res)}">${eus(s.res)}</b>`, 'sep')}</div>` +
+      (Object.keys(ray).length ? `<div class="jz-card"><h3>Rayons <small>ventes et marge, matchs terminés</small></h3>${Object.keys(ray).sort((p, q) => (ray[q].v - ray[q].a) - (ray[p].v - ray[p].a)).map(g => `<div class="jz-ir sep"><span><b>${esc(nomLigue(g))}</b> <small>${s1(ray[g].n, 'prono')}</small></span><span>${eu(ray[g].v)} <b class="jz-mg ${clr(ray[g].v - ray[g].a)}">${eus(ray[g].v - ray[g].a)}</b></span></div>`).join('')}</div>` : '');
   }
   function vueMag(C, b) {
     const nv = niveau(b, Date.now()), lo = prixA(b, Date.now()).lo, nx = MAG[nv + 1], s = C.W[C.W.length - 1], T = trophees(C, b), ok = nx && C.caisse >= nx.c;
@@ -463,13 +466,13 @@
   function vueBil(C, b) {
     const p = b.px[b.px.length - 1], st = Object.keys(C.D).reduce((a, j) => { C.D[j].I.forEach(z => { if (!z.fin) { a.n++; a.a += z.a; } }); return a; }, { n: 0, a: 0 });
     const rg = (k, t) => `<div class="jz-ir sep"><span>${t}</span><span class="jz-rg"><button data-jz="qp" data-k="${k}" data-s="-" aria-label="Baisser : ${t}">−</button><b>${eu(p[k])}</b><button data-jz="qp" data-k="${k}" data-s="+" aria-label="Monter : ${t}">+</button></span></div>`;
-    return `<div class="jz-card"><div class="jz-mut2"><b>En caisse</b></div><div class="jz-ca"><b class="${clr(C.caisse)}">${eu(C.caisse)}</b></div><p class="jz-mut">Compté depuis ton premier prono, le ${jCourt(jourDe(b.t0))}, avec ${eu(CAISSE0)} au départ.${C.caisse < 0 ? ' Tu es à découvert, mais tu peux continuer à jouer.' : ''}</p>${st.n ? lig(`En stock : ${s1(st.n, 'prono')} pas encore réglé${st.n > 1 ? 's' : ''}`, '− ' + eu(st.a) + ' à venir', 'sep') : ''}</div>
+    return `<div class="jz-card"><div class="jz-mut2"><b>En caisse</b></div><div class="jz-ca"><b class="${clr(C.caisse)}">${eu(C.caisse)}</b></div><p class="jz-mut">Compté depuis ton premier prono, le ${jCourt(jourDe(b.t0))}, avec ${eu(CAISSE0)} au départ.${C.caisse < 0 ? ' Tu es à découvert, mais tu peux continuer à jouer.' : ''}</p>${st.n ? lig(`En stock : ${s1(st.n, 'prono')} à jouer`, eu(st.a) + ' déjà payés', 'sep') : ''}</div>
       <div class="jz-card"><h3>Résultat par semaine</h3>${C.W.slice(-10).reverse().map(s => lig(s.w === lundi(C.auj) ? 'Cette semaine' : `${jCourt(s.w)} au ${jCourt(s.js[6])}`, `<b class="${clr(s.res)}">${eus(s.res)}</b>`, 'sep')).join('')}${(b.nv || []).slice().reverse().map((x, i, a) => lig(`Achat : ${MAG[a.length - i].n}, ${jCourt(jourDe(x.t))}`, '− ' + eu(x.p), 'sep')).join('')}</div>
       <div class="jz-card"><h3>Mes prix</h3>${rg('ac', 'Achat d’un prono')}${rg('jk', 'Achat du joker')}${rg('lo', 'Loyer par semaine')}${rg('ob', 'Objectif par prono')}<p class="jz-mut">Un nouveau prix vaut pour tes prochains pronos, et pour le loyer à partir de lundi.</p></div>`;
   }
   function vueBoutique(l) {
     const b = bq();
-    if (!b) return `<div class="jz-col"><div class="jz-card jz-ouv"><h2>Ma boutique</h2><p>Tes points deviennent ton chiffre d’affaires. C’est une simulation : l’argent est fictif.</p><ul class="jz-ul"><li><b>1 point gagné = 1 €</b> de ventes</li><li>Chaque prono s’achète <b>10 €</b>, le joker <b>10 €</b> de plus</li><li>Objectif : <b>15 €</b> de ventes par prono posé</li><li>Loyer : <b>50 €</b> par semaine où tu joues, le premier est offert</li><li>Un prono ⚠ coûte <b>20 % de moins</b> et se vend <b>25 % plus cher</b>, mais ne rapporte rien si le résultat est faux</li></ul><p>Tu démarres avec <b>200 €</b> en caisse. Les pronos que tu as déjà faits comptent aussi, et tes points ne changent pas.</p><button class="jz-ok jz-full" data-jz="qo">Ouvrir ma boutique</button></div></div>`;
+    if (!b) return `<div class="jz-col"><div class="jz-card jz-ouv"><h2>Ma boutique</h2><p>Tes points deviennent ton chiffre d’affaires. C’est une simulation : l’argent est fictif.</p><ul class="jz-ul"><li><b>1 point gagné = 1 €</b> de ventes</li><li>Chaque prono s’achète <b>10 €</b>, le joker <b>10 €</b> de plus. L’achat est débité dès que tu valides, et remboursé si tu retires le prono ou si le match est reporté</li><li>Objectif : <b>15 €</b> de ventes par prono posé</li><li>Loyer : <b>50 €</b> par semaine où tu joues, le premier est offert</li><li>Un prono ⚠ coûte <b>20 % de moins</b> et se vend <b>25 % plus cher</b>, mais ne rapporte rien si le résultat est faux</li></ul><p>Tu démarres avec <b>500 €</b> en caisse. Les pronos que tu as déjà faits comptent aussi, et tes points ne changent pas.</p><button class="jz-ok jz-full" data-jz="qo">Ouvrir ma boutique</button></div></div>`;
     const C = compta(l, b);
     if (large()) return `<div class="jz-3 b"><div class="jz-main">${vueJour(C, b)}${vueBil(C, b)}</div><div class="jz-main">${vueSem(C)}</div><div class="jz-main">${vueMag(C, b)}</div></div>`;
     return `<div class="jz-seg">${[['jour', 'Jour'], ['sem', 'Semaine'], ['mag', 'Magasin'], ['bil', 'Bilan']].map(t => `<button class="${bT === t[0] ? 'on' : ''}" data-jz="qt" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>${bT === 'sem' ? vueSem(C) : bT === 'mag' ? vueMag(C, b) : bT === 'bil' ? vueBil(C, b) : vueJour(C, b)}`;
@@ -505,7 +508,7 @@
     const jusqua = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() + nbj * DAY; })();
     const shown = L.filter(o => o.t < jusqua).sort((a, b) => a.t - b.t);
     let h = '<button class="jz-ghost jz-full jz-coller" data-jz="cop">📋 Coller mes pronos</button>';
-    const B = bq(), CB = B ? compta(l, B) : null; if (B) h += carteOps(B);
+    const B = bq(), CB = B ? compta(l, B) : null; if (B) h += `<div class="jz-card jz-cai"><b>En caisse</b><b class="${clr(CB.caisse)}">${eu(CB.caisse)}</b></div>` + carteOps(B);
     if (sans) h += `<div class="jz-rem">🔔 ${sans} match${sans > 1 ? 's' : ''} sans prono aujourd’hui</div>`;
     else if (L.some(o => jourDe(o.t) === jourDe(now))) h += '<div class="jz-rem ok">✅ Tous tes pronos du jour sont faits</div>';
     if (lgsPres.length > 1) h += `<div class="jz-chr"><button class="jz-chip ${ligue === 'all' ? 'on' : ''}" data-jz="lg" data-v="all">Tous</button>${lgsPres.map(g => `<button class="jz-chip ${ligue === g ? 'on' : ''}" data-jz="lg" data-v="${esc(g)}">${esc(nomLigue(g))}</button>`).join('')}</div>`;
@@ -617,7 +620,7 @@
     else if (a === 'rq') d.rq = +v;
     else if (a === 'jk') d.jk = d.jk ? 0 : 1;
     else if (a === 'same') { const z = dernier(); if (z) { d.h = z.h; d.a = z.a; d.t = 1; d.more = true; auto(d); } }
-    else if (a === 'del') { if (!verrou(o.t, o.m)) { ecrire(l.filter(z => z.id !== k)); delete DR[k]; toast('Prono retiré'); } }
+    else if (a === 'del') { if (!verrou(o.t, o.m)) { ecrire(l.filter(z => z.id !== k)); delete DR[k]; toast('Prono retiré' + (bq() ? ' et remboursé · en caisse ' + eu(enCaisse()) : '')); } }
     else if (a === 'save') sauve(o, d, l);
     rerendre();
   }
@@ -638,7 +641,7 @@
     if (d.jk && !prendreJoker(o, l)) { d.jk = 0; note = ' (joker déjà utilisé ce jour-là)'; }
     const it = fabrique(o, d);
     const i = l.findIndex(z => z.id === o.k); if (i >= 0) l[i] = it; else l.unshift(it);
-    ecrire(l); delete DR[o.k]; sel = o.k; toast('✅ Prono enregistré : ' + m.hn + ' ' + d.h + ' – ' + d.a + ' ' + m.an + note);
+    ecrire(l); delete DR[o.k]; sel = o.k; toast('✅ Prono enregistré : ' + m.hn + ' ' + d.h + ' – ' + d.a + ' ' + m.an + note + (bq() ? ' · en caisse ' + eu(enCaisse()) : ''));
   }
   document.addEventListener('click', clic, true);
 
@@ -735,6 +738,7 @@
     .jz-ir.sep{border-top:1px solid var(--line);padding-top:8px;margin-top:4px}.jz-ir>span:last-child,.jz-ir>b{white-space:nowrap}.jz-ir small{font-size:13px}.jz-mg{display:inline-block;min-width:62px;text-align:right}
     .jz-3.b{grid-template-columns:repeat(3,minmax(0,1fr))}
     @media(max-width:700px){.jz-tabs{gap:4px}.jz-tabs button{flex:1 1 auto;padding:10px 3px;font-size:13px}}
+    .jz-cai{display:flex;justify-content:space-between;align-items:center;padding:10px 16px}.jz-cai b:last-child{font-size:20px}
     .jz-seg{display:flex;gap:6px}.jz .jz-seg button{flex:1;min-height:42px;padding:8px 2px;border-radius:12px;font-size:14px;font-weight:700;background:var(--card)!important;color:var(--mut)!important}.jz .jz-seg button.on{background:color-mix(in srgb,var(--acc) 18%,var(--card))!important;color:var(--txt)!important;border-color:var(--acc)!important}
     .jz-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}.jz-nav b{font-size:17px}.jz .jz-nav button{width:44px;height:42px;padding:0;border-radius:12px;font-size:22px;line-height:1;background:var(--card)!important}.jz .jz-nav button:disabled{opacity:.35;cursor:default}
     .jz-ca{display:flex;justify-content:space-between;align-items:flex-end}.jz-ca>b{font-size:42px;line-height:1.15}.jz-ca>span{font-size:20px;font-weight:800}
