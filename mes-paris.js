@@ -419,6 +419,7 @@
     if (t) {
       const sp = t.querySelector('span'); if (sp && sp.textContent !== 'Jeu') sp.textContent = 'Jeu';
       t.classList.toggle('on', !!window.__pzVue);
+      if (window.__pzVue) tabs.querySelectorAll('button.on').forEach(b => { if (b !== t) b.classList.remove('on'); });
       let bd = t.querySelector('.pz-badge'), n = 0; try { n = window.JEU.sansProno(); } catch (e) {}
       if (!n) { if (bd) bd.remove(); } else if (!bd) t.insertAdjacentHTML('beforeend', `<em class="pz-badge" title="Matchs du jour sans prono">${n}</em>`); else if (bd.textContent !== String(n)) bd.textContent = n;
     }

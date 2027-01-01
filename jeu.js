@@ -47,7 +47,7 @@
     const res = sg(p.h, p.a) === sg(r.hs, r.as), exact = p.h === r.hs && p.a === r.as, dif = (p.h - p.a) === (r.hs - r.as);
     if (exact) { base += 30; parts.push(['Score exact', 30]); }
     else if (res) { base += 5; parts.push(['Bon résultat', 5]); if (dif) { base += 10; parts.push(['Bon écart de buts', 10]); } }
-    if (p.bt) { const both = r.hs > 0 && r.as > 0; if ((p.bt === 'o') === both) { base += 5; parts.push(['Les deux marquent', 5]); } }
+    if (p.bt) { const both = r.hs > 0 && r.as > 0; if ((p.bt === 'o') === both) { base += 5; parts.push([p.bt === 'o' ? 'Les deux marquent' : 'Une équipe ne marque pas', 5]); } }
     if (p.ou) { const plus = r.hs + r.as > 2.5; if ((p.ou === 'p') === plus) { base += 5; parts.push(['Plus/moins 2,5 buts', 5]); } }
     if (p.ht && r.hh != null) {
       if (p.ht.h === r.hh && p.ht.a === r.ha) { base += 15; parts.push(['Mi-temps exacte', 15]); }
@@ -120,11 +120,52 @@
     const s = new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1);
   }
   const logo = (u, n) => u ? `<img class="jz-lg" src="${esc(u)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="jz-lg jz-lgx">${esc(String(n || '?').slice(0, 1))}</span>`;
+  const autoBt = d => (d.h > 0 && d.a > 0 ? 'o' : 'n'), autoOu = d => (d.h + d.a > 2.5 ? 'p' : 'm');
+  // les cases suivent le score, sauf celles que l'on a changées à la main (mb / mo)
+  function auto(d) { if (!d.mb) d.bt = autoBt(d); if (!d.mo) d.ou = autoOu(d); }
   function brouillon(o, x) {
-    if (!DR[o.k]) DR[o.k] = x ? { h: x.h, a: x.a, bt: x.bt || null, ou: x.ou || null, ht: x.ht ? { h: x.ht.h, a: x.ht.a } : null, jk: x.jk ? 1 : 0, t: 0, more: !!(x.bt || x.ou || x.ht || x.jk) } : { h: 0, a: 0, bt: null, ou: null, ht: null, jk: 0, t: 0, more: false };
+    if (!DR[o.k]) {
+      const d = x ? { h: x.h, a: x.a, bt: x.bt || null, ou: x.ou || null, ht: x.ht ? { h: x.ht.h, a: x.ht.a } : null, jk: x.jk ? 1 : 0, t: 0, more: false } : { h: 0, a: 0, bt: null, ou: null, ht: null, jk: 0, t: 0, more: false };
+      if (x) { d.mb = !!x.mb || !!(x.bt && x.bt !== autoBt(d)); d.mo = !!x.mo || !!(x.ou && x.ou !== autoOu(d)); }
+      else { d.mb = false; d.mo = false; auto(d); }
+      DR[o.k] = d;
+    }
     return DR[o.k];
   }
   const memeQue = (a, b) => { const A = a || {}, B = b || {}; return A.h === B.h && A.a === B.a && (A.bt || null) === (B.bt || null) && (A.ou || null) === (B.ou || null) && JSON.stringify(A.ht || null) === JSON.stringify(B.ht || null) && !!A.jk === !!B.jk; };
+
+  /* ---------- infos du match (calculées avec les matchs déjà chargés dans Statify) ---------- */
+  const INF = {}; let sel = ls('jz_sel') || '';
+  const large = () => window.innerWidth >= 1200;
+  const rang = n => n + (+n === 1 ? 'er' : 'e');
+  const nb1 = v => v.toFixed(1).replace('.', ',');
+  function donneesInfo(o) {
+    try {
+      const I = footIdx(), m = o.m, h = I.T[m.hid], a = I.T[m.aid]; if (!h && !a) return null;
+      const st = id => { const r = ((foot.leagues[o.lg] || {}).standings || []).find(z => String(z.id) === String(id)); return r && r.rank ? r : null; };
+      return { I, m, h: h || { log: [] }, a: a || { log: [] }, sh: st(m.hid), sa: st(m.aid) };
+    } catch (e) { return null; }
+  }
+  function enBref(o) { const D = donneesInfo(o); return D && D.sh && D.sa ? [rang(D.sh.rank), rang(D.sa.rank)] : null; }
+  function infos(o) {
+    const D = donneesInfo(o), vide = '<div class="jz-card"><p class="jz-mut">Pas encore de données en mémoire pour ces deux équipes.</p></div>';
+    if (!D) return vide;
+    const { I, m, h, a, sh, sa } = D; let out = '';
+    const pts = l => `<span class="jz-dots">${l.slice(-5).map(x => `<i class="${x.res}" title="${esc((x.home ? 'reçoit ' : 'à ') + x.opp + ' ' + x.gf + '-' + x.ga)}">${x.res === 'w' ? 'V' : x.res === 'l' ? 'D' : 'N'}</i>`).join('') || '<em class="jz-mut">aucun match</em>'}</span>`;
+    const li = (n, st, t) => `<div class="jz-ir"><span><b>${esc(n)}</b>${st ? ' · ' + rang(st.rank) + ', ' + (+st.pts || 0) + ' pts' : ''}</span>${pts(t.log)}</div>`;
+    if (sh || sa || h.log.length || a.log.length) out += `<div class="jz-card"><h3>Classement et forme <small>5 derniers, le plus récent à droite</small></h3>${li(m.hn, sh, h)}${li(m.an, sa, a)}</div>`;
+    if (h.g && a.g) {
+      const ppm = B => (B && B.g ? (3 * B.w + B.d) / B.g : null), dom = ppm(h.H), ext = ppm(a.A);
+      const bar = (t, x, y, max) => `<div class="jz-cmp"><div><b>${nb1(x)}</b><span>${t}</span><b>${nb1(y)}</b></div><div class="jz-bars"><p><i style="width:${Math.min(100, 100 * x / max)}%"></i></p><p><i style="width:${Math.min(100, 100 * y / max)}%"></i></p></div></div>`;
+      const mx = Math.max(2.5, h.gf / h.g, a.gf / a.g, h.ga / h.g, a.ga / a.g);
+      out += `<div class="jz-card"><h3>Moyennes par match</h3><div class="jz-ir jz-nm"><b>${esc(m.hn)}</b><b>${esc(m.an)}</b></div>${bar('buts marqués', h.gf / h.g, a.gf / a.g, mx)}${bar('buts encaissés', h.ga / h.g, a.ga / a.g, mx)}${dom != null && ext != null ? bar('points : domicile / extérieur', dom, ext, 3) : ''}</div>`;
+    }
+    const L = {}; h.log.slice(-10).concat(a.log.slice(-10)).forEach(x => { L[x.mid] = x; }); const R = Object.values(L);
+    if (R.length >= 4) out += `<div class="jz-card"><h3>Tendances <small>10 derniers matchs de chaque équipe</small></h3><div class="jz-td"><div><b>${R.filter(x => x.gf > 0 && x.ga > 0).length} sur ${R.length}</b>Les deux équipes marquent</div><div><b>${R.filter(x => x.gf + x.ga > 2).length} sur ${R.length}</b>Plus de 2,5 buts</div></div></div>`;
+    const ff = I.mt.filter(x => x.done && x.id !== m.id && ((x.hid === m.hid && x.aid === m.aid) || (x.hid === m.aid && x.aid === m.hid))).sort((x, y) => Date.parse(y.d) - Date.parse(x.d)).slice(0, 5);
+    if (ff.length) out += `<div class="jz-card"><h3>Face à face <small>en mémoire</small></h3>${ff.map(x => `<div class="jz-ir"><span>${esc(x.hn)} <b>${x.hs} – ${x.as}</b> ${esc(x.an)}</span><small>${new Date(x.d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</small></div>`).join('')}</div>`;
+    return out || vide;
+  }
 
   function carteProno(o, x) {
     const m = o.m, d = brouillon(o, x);
@@ -138,8 +179,9 @@
       return `<div class="jz-m">${tete}<div class="jz-teams">${eq(m.hn, m.hl)}${sc}${eq(m.an, m.al)}</div>${pr}</div>`;
     }
     const st = (side, v) => `<div class="jz-st"><button data-jz="dn" data-k="${esc(o.k)}" data-s="${side}" aria-label="moins">−</button><b>${v}</b><button data-jz="up" data-k="${esc(o.k)}" data-s="${side}" aria-label="plus">+</button></div>`;
-    const ch = (g, v, t) => `<button class="jz-chip ${d[g] === v ? 'on' : ''}" data-jz="${g}" data-k="${esc(o.k)}" data-v="${v}">${t}</button>`;
-    const bonus = d.more ? `<div class="jz-bonus">
+    const ch = (g, v, t) => `<button class="jz-chip ${d[g] === v ? 'on' : ''}" aria-pressed="${d[g] === v}" data-jz="${g}" data-k="${esc(o.k)}" data-v="${v}">${t}${d[g] === v && !(g === 'bt' ? d.mb : d.mo) ? ' <em>auto</em>' : ''}</button>`;
+    const ouvert = d.more || large();
+    const bonus = ouvert ? `<div class="jz-bonus">
         <div class="jz-bl">Les deux équipes marquent ? <i>+5</i></div><div class="jz-cr">${ch('bt', 'o', 'Oui')}${ch('bt', 'n', 'Non')}</div>
         <div class="jz-bl">Plus ou moins de 2,5 buts ? <i>+5</i></div><div class="jz-cr">${ch('ou', 'p', 'Plus de 2,5')}${ch('ou', 'm', 'Moins de 2,5')}</div>
         <div class="jz-bl">Score à la mi-temps <i>+15 exact · +5 résultat</i></div>
@@ -147,14 +189,21 @@
         <button class="jz-chip ${d.jk ? 'on jk' : ''}" data-jz="jk" data-k="${esc(o.k)}">⭐ Joker du jour (points ×2)</button>
       </div>` : '';
     const identique = x && memeQue(d, x);
-    const pret = d.t || x;
+    const bref = enBref(o), inf = !large();
+    const max = 30 + (d.bt && d.bt === autoBt(d) ? 5 : 0) + (d.ou && d.ou === autoOu(d) ? 5 : 0), gain = d.jk ? max * 2 : max;
     const der = dernier();
     return `<div class="jz-m ${x ? 'jz-done' : ''}">${tete}
       <div class="jz-teams">${eq(m.hn, m.hl)}<div class="jz-sc">${st('h', d.h)}<span>:</span>${st('a', d.a)}</div>${eq(m.an, m.al)}</div>
-      <button class="jz-more" data-jz="more" data-k="${esc(o.k)}">${d.more ? '▴ Masquer les bonus' : '＋ Bonus facultatifs'}${(d.bt || d.ou || d.ht || d.jk) && !d.more ? ' ·  ' + (chips(d).replace(/<[^>]+>/g, ' ').trim() || '') : ''}</button>${bonus}
+      ${large() ? '' : `<button class="jz-more" data-jz="more" data-k="${esc(o.k)}">${d.more ? '▴ Masquer les bonus' : '＋ Bonus'}</button>${d.more ? '' : `<div class="jz-mine">${chips(d)}${d.jk ? ' <span class="jz-chip jk">⭐ Joker ×2</span>' : ''}</div>`}`}${bonus}
       <div class="jz-act">${der && !x && !d.t ? `<button class="jz-ghost" data-jz="same" data-k="${esc(o.k)}">↺ Même score que la dernière fois (${der.h}–${der.a})</button>` : ''}
-        <button class="jz-ok" data-jz="save" data-k="${esc(o.k)}" ${(!pret || identique) ? 'disabled' : ''}>${identique ? '✓ Prono enregistré' : (x ? 'Modifier mon prono' : (d.t ? 'Valider mon prono' : 'Choisis un score'))}</button>
-        ${x ? `<button class="jz-ghost" data-jz="del" data-k="${esc(o.k)}">Retirer</button>` : ''}</div></div>`;
+        <button class="jz-ok ${!x && !d.t ? 'neutre' : ''}" data-jz="save" data-k="${esc(o.k)}" ${identique ? 'disabled' : ''}>${identique ? '✓ Prono enregistré' : (x ? 'Modifier en ' : 'Valider ') + d.h + ' – ' + d.a}</button>
+        ${x ? `<button class="jz-ghost" data-jz="del" data-k="${esc(o.k)}">Retirer</button>` : ''}</div>
+      ${ouvert || d.t ? `<div class="jz-gain">Si c’est le score exact : <b>${gain} pts</b></div>` : ''}
+      ${inf ? `<button class="jz-inf" data-jz="inf" data-k="${esc(o.k)}" aria-expanded="${!!INF[o.k]}"><span>${bref ? `<b>${bref[0]}</b> contre <b>${bref[1]}</b>` : ''}</span><span>${INF[o.k] ? 'Masquer les infos ▴' : 'Infos du match ▾'}</span></button>${INF[o.k] ? `<div class="jz-infos">${infos(o)}</div>` : ''}` : ''}</div>`;
+  }
+  function ligneMatch(o, x, on) {
+    const b = enBref(o), d = DR[o.k], enc = d && d.t && !(x && memeQue(d, x));
+    return `<button class="jz-li ${on ? 'on' : ''}" data-jz="sel" data-k="${esc(o.k)}"><span><small>${fmtH(o.t)} · ${esc(nomLigue(o.lg))}</small><small>${b ? b[0] + ' / ' + b[1] : ''}</small></span><b>${esc(o.m.hn)} – ${esc(o.m.an)}</b>${enc ? '<em class="att">Pas encore validé</em>' : x ? `<em>✓ Ton prono : ${x.h} – ${x.a}</em>` : ''}</button>`;
   }
   function chips(x) {
     let s = '';
@@ -185,9 +234,11 @@
     else if (L.some(o => jourDe(o.t) === jourDe(now))) h += '<div class="jz-rem ok">✅ Tous tes pronos du jour sont faits</div>';
     if (lgsPres.length > 1) h += `<div class="jz-chr"><button class="jz-chip ${ligue === 'all' ? 'on' : ''}" data-jz="lg" data-v="all">Tous</button>${lgsPres.map(g => `<button class="jz-chip ${ligue === g ? 'on' : ''}" data-jz="lg" data-v="${esc(g)}">${esc(nomLigue(g))}</button>`).join('')}</div>`;
     if (!shown.length) h += `<div class="jz-vide">Aucun match à pronostiquer pour le moment.<br><small>Les matchs viennent de l’onglet Foot de Statify : si la liste est vide, lance « Actualiser » (calendrier ESPN) dans les réglages.</small></div>`;
+    const W = large(), S = W ? (shown.find(o => o.k === sel) || shown.find(o => !pris[o.k]) || shown[0]) : null;
     let cur = '';
-    shown.forEach(o => { const j = jourDe(o.t); if (j !== cur) { cur = j; h += `<h3 class="jz-day">${esc(libJour(o.t))}</h3>`; } h += carteProno(o, pris[o.k]); });
+    shown.forEach(o => { const j = jourDe(o.t); if (j !== cur) { cur = j; h += `<h3 class="jz-day">${esc(libJour(o.t))}</h3>`; } h += W ? ligneMatch(o, pris[o.k], o === S) : carteProno(o, pris[o.k]); });
     if (L.some(o => o.t >= jusqua)) h += `<button class="jz-ghost jz-full" data-jz="plus">Voir les jours suivants</button>`;
+    if (S) return `<div class="jz-3"><div class="jz-main">${h}</div><div class="jz-main jz-fix">${carteProno(S, pris[S.k])}</div><div class="jz-main jz-infos">${infos(S)}</div></div>`;
     return h;
   }
   function vueCours(l) {
@@ -225,7 +276,7 @@
     return `<div class="jz-card"><h3>📖 Les règles</h3><ul class="jz-ul">
       <li><b>Score exact : 30 pts</b> (le seul pronostic obligatoire)</li>
       <li>Sinon : bon vainqueur ou nul <b>+5</b>, et bon écart de buts <b>+10</b> en plus</li>
-      <li>Bonus facultatifs, sans pénalité : les deux équipes marquent <b>+5</b> · plus/moins de 2,5 buts <b>+5</b> · score à la mi-temps <b>+15</b> (résultat seul <b>+5</b>)</li>
+      <li>Bonus facultatifs, sans pénalité : les deux équipes marquent <b>+5</b> · plus/moins de 2,5 buts <b>+5</b> · score à la mi-temps <b>+15</b> (résultat seul <b>+5</b>). Les deux premiers se cochent tout seuls d’après ton score, et tu peux les changer.</li>
       <li>⭐ Joker : un match par jour dont les points sont <b>×2</b></li>
       <li>Série : 3 bons résultats d’affilée <b>+10</b>, 5 d’affilée <b>+25</b> · journée parfaite (2 matchs ou plus) <b>+20</b></li>
       <li>Modifiable jusqu’au coup d’envoi, puis verrouillé. Score des 90 minutes + arrêts de jeu (pas de prolongation ni tirs au but). Match reporté : pas de point et prono effacé.</li></ul></div>`;
@@ -233,10 +284,11 @@
 
   function html(l) {
     const T = totaux(l), nC = l.filter(x => !x.r && index()[x.id] && verrou(index()[x.id].t, index()[x.id].m)).length;
+    const trois = tab === 'todo' && large();
     const tabs = [['todo', 'À pronostiquer'], ['cours', 'En cours' + (nC ? ' (' + nC + ')' : '')], ['res', 'Résultats'], ['rec', 'Records']];
     let corps = tab === 'cours' ? vueCours(l) : tab === 'res' ? vueRes(l) : tab === 'rec' ? vueRecords(T) : vueTodo(l);
     return `<div class="jz">${entete(T)}<div class="jz-tabs">${tabs.map(t => `<button class="${tab === t[0] ? 'on' : ''}" data-jz="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>
-      <div class="jz-grid"><div class="jz-main">${corps}</div>${tab === 'rec' ? '' : `<aside class="jz-side">${regles()}</aside>`}</div></div>`;
+      <div class="jz-grid ${trois || tab === 'rec' ? 'un' : ''}"><div class="jz-main">${corps}</div>${tab === 'rec' || trois ? '' : `<aside class="jz-side">${regles()}</aside>`}</div></div>`;
   }
 
   function rendre(v) {
@@ -263,14 +315,16 @@
     else if (a === 'plus') nbj += 3;
     else if (a === 'resplus') nbRes += 30;
     else if (!o || !d) return;
-    else if (a === 'up' || a === 'dn') { d[s] = Math.max(0, Math.min(20, d[s] + (a === 'up' ? 1 : -1))); d.t = 1; }
+    else if (a === 'up' || a === 'dn') { d[s] = Math.max(0, Math.min(20, d[s] + (a === 'up' ? 1 : -1))); if (!d.t && !x) d.more = true; d.t = 1; auto(d); }
+    else if (a === 'inf') INF[k] = !INF[k];
+    else if (a === 'sel') { sel = k; lsSet('jz_sel', k); }
     else if (a === 'more') d.more = !d.more;
-    else if (a === 'bt' || a === 'ou') d[a] = d[a] === v ? null : v;
+    else if (a === 'bt' || a === 'ou') { d[a] = d[a] === v ? null : v; d[a === 'bt' ? 'mb' : 'mo'] = d[a] !== (a === 'bt' ? autoBt(d) : autoOu(d)); }
     else if (a === 'hon') d.ht = { h: 0, a: 0 };
     else if (a === 'hoff') d.ht = null;
     else if (a === 'hup' || a === 'hdn') { d.ht[s] = Math.max(0, Math.min(10, d.ht[s] + (a === 'hup' ? 1 : -1))); }
     else if (a === 'jk') d.jk = d.jk ? 0 : 1;
-    else if (a === 'same') { const z = dernier(); if (z) { d.h = z.h; d.a = z.a; d.t = 1; } }
+    else if (a === 'same') { const z = dernier(); if (z) { d.h = z.h; d.a = z.a; d.t = 1; d.more = true; auto(d); } }
     else if (a === 'del') { if (!verrou(o.t, o.m)) { ecrire(l.filter(z => z.id !== k)); delete DR[k]; toast('Prono retiré'); } }
     else if (a === 'save') sauve(o, d, l);
     rerendre();
@@ -285,9 +339,9 @@
       else autres.forEach(z => { z.jk = 0; });
     }
     const it = { id: o.k, lg: o.lg, hn: m.hn, an: m.an, d: m.d, h: d.h, a: d.a, t: Date.now() };
-    if (d.bt) it.bt = d.bt; if (d.ou) it.ou = d.ou; if (d.ht) it.ht = { h: d.ht.h, a: d.ht.a }; if (d.jk) it.jk = 1;
+    if (d.bt) it.bt = d.bt; if (d.ou) it.ou = d.ou; if (d.ht) it.ht = { h: d.ht.h, a: d.ht.a }; if (d.jk) it.jk = 1; if (d.mb) it.mb = 1; if (d.mo) it.mo = 1;
     const i = l.findIndex(z => z.id === o.k); if (i >= 0) l[i] = it; else l.unshift(it);
-    ecrire(l); delete DR[o.k]; toast('✅ Prono enregistré : ' + m.hn + ' ' + d.h + ' – ' + d.a + ' ' + m.an + note);
+    ecrire(l); delete DR[o.k]; sel = o.k; toast('✅ Prono enregistré : ' + m.hn + ' ' + d.h + ' – ' + d.a + ' ' + m.an + note);
   }
   document.addEventListener('click', clic, true);
 
@@ -351,10 +405,30 @@
     .jz-card h3{margin:0 0 8px;font-size:15px}.jz-ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
     .jz-mut{color:var(--mut);font-size:13px;margin:4px 0}
     .jz-tb{width:100%;border-collapse:collapse;font-size:13px}.jz-tb th,.jz-tb td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}.jz-tb th:first-child,.jz-tb td:first-child{text-align:left}
+    .jz-grid.un{grid-template-columns:minmax(0,1fr)!important}
+    .jz-3{display:grid;grid-template-columns:270px minmax(360px,1fr) minmax(300px,1fr);gap:16px;align-items:start}
+    .jz .jz-li{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;padding:11px 13px;border-radius:14px;background:var(--card)!important;font-size:15px;white-space:normal}
+    .jz .jz-li.on{border:2px solid var(--acc)!important;padding:10px 12px}.jz-li span{display:flex;justify-content:space-between;gap:8px}.jz-li small{font-size:12.5px;color:var(--mut);font-weight:600}
+    .jz-li em{font-style:normal;font-size:13px;font-weight:700;color:var(--acc)}.jz-li em.att{color:var(--warn)}
+    .jz-chip em{font-style:normal;font-size:12px;color:var(--acc);margin-left:3px}
+    .jz .jz-ok.neutre{background:var(--field)!important;color:var(--txt)!important;border:1px solid var(--line)!important}
+    .jz-gain{text-align:center;font-size:13px;color:var(--mut)}.jz-gain b{color:var(--txt)}
+    .jz .jz-inf{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 0 0;background:none!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0;font-size:13.5px;font-weight:500}
+    .jz-inf span:last-child{color:var(--blue);font-weight:700}
+    .jz-infos{display:flex;flex-direction:column;gap:10px}.jz-m .jz-infos .jz-card{background:var(--field);border:0;padding:12px}
+    .jz-card h3 small{font-weight:500;color:var(--mut);font-size:12.5px;margin-left:4px}
+    .jz-ir{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;padding:4px 0}.jz-ir small{color:var(--mut);white-space:nowrap}
+    .jz-nm b:first-child{color:var(--acc)}.jz-nm b:last-child{color:var(--blue)}
+    .jz-dots{display:flex;gap:4px;flex:none}.jz-dots i{font-style:normal;width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff;background:#66788b}.jz-dots i.w{background:#168a35}.jz-dots i.l{background:#d03a2a}
+    .jz-cmp{padding:5px 0;font-size:14px}.jz-cmp>div:first-child{display:flex;justify-content:space-between}.jz-cmp span{color:var(--mut);font-size:13px}
+    .jz-bars{display:flex;gap:6px;margin-top:4px}.jz-bars p{flex:1;height:6px;margin:0;border-radius:9px;background:var(--line);display:flex}.jz-bars p:first-child{justify-content:flex-end}.jz-bars i{border-radius:9px;background:var(--acc)}.jz-bars p:last-child i{background:var(--blue)}
+    .jz-td{display:flex;gap:8px}.jz-td div{flex:1;font-size:13px;line-height:1.35}.jz-td b{display:block;font-size:20px}
     #jzToast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);max-width:92vw;background:var(--txt);color:var(--bg);padding:11px 16px;border-radius:12px;font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:200}
     #jzToast.on{opacity:1;transform:translate(-50%,0)}`;
     document.head.appendChild(s);
   }
+
+  let _w = large(); window.addEventListener('resize', () => { if (large() !== _w) { _w = large(); rerendre(); } });
 
   /* ---------- rafraîchissement régulier (verrouillage, règlement) ---------- */
   setInterval(() => { try { if (document.hidden) return; if (regler() || (window.__pzVue && $('view') && $('view').querySelector('.jz'))) rerendre(); } catch (e) {} }, 30000);
