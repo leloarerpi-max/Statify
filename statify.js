@@ -1866,15 +1866,16 @@ function footHome(){
 /* ---------- Matchs ---------- */
 function footMatchesView(){
   const {mt}=footIdx(); let ms=footMatches();
-  const w=ui.fWhen||'all'; if(w==='done') ms=ms.filter(m=>m.done); else if(w==='up') ms=ms.filter(m=>!m.done);
+  const w=ui.fWhen||'all'; if(w==='done') ms=ms.filter(m=>m.done); else if(w==='up') ms=ms.filter(m=>!m.done&&(m.st==='in'||parisDK(m.d)>=todayDK()));
   if(ui.fTeamF) ms=ms.filter(m=>m.hid===ui.fTeamF||m.aid===ui.fTeamF);
   const mk=t=>{ const d=new Date(t); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }, months=[...new Set(footMatches().map(m=>mk(m.d)))].sort();
   if(ui.fMonth) ms=ms.filter(m=>mk(m.d)===ui.fMonth);
   const teams=[...new Map(footMatches().flatMap(m=>[[m.hid,m.hn],[m.aid,m.an]])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
-  ms=[...ms].sort((a,b)=>(Date.parse(a.d)-Date.parse(b.d))*(w==='up'?1:-1));
-  const lim=ui.fLimit||60, shown=ms.slice(0,lim);
+  // aujourd'hui en premier, puis les jours suivants dans l'ordre ; les jours passés ensuite, du plus récent au plus ancien
+  const lim=ui.fLimit||60, tdk=todayDK(), asc=(a,b)=>Date.parse(a.d)-Date.parse(b.d), fut=w==='done'?[]:ms.filter(m=>parisDK(m.d)>=tdk||m.st==='in').sort(asc), fs=new Set(fut), past=ms.filter(m=>!fs.has(m)).sort((a,b)=>asc(b,a));
+  const shown=[...fut.slice(0,lim),...past.slice(0,lim)], sep=fut.length&&past.length?past[0]:null, plus=fut.length>lim||past.length>lim;
   const dkf=m=>new Date(m.d).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',weekday:'long',day:'numeric',month:'long'});
-  const days=[]; for(const m of shown){ const k=dkf(m); let d=days[days.length-1]; if(!d||d.k!==k){ d={k,ms:[]}; days.push(d); } d.ms.push(m); }
+  const days=[]; for(const m of shown){ const k=dkf(m); let d=days[days.length-1]; if(!d||d.k!==k||m===sep){ d={k,ms:[],sep:m===sep,td:parisDK(m.d)===tdk}; days.push(d); } d.ms.push(m); }
   const mineM=m=>ffav.includes(m.hid)||ffav.includes(m.aid);
   const tileF=m=>{ const live=m.st==='in', pre=!m.done&&!live, hw=m.done&&m.hs>m.as, aw=m.done&&m.as>m.hs, mn=mineM(m);
     const st=live?`<span class="err">🔴 ${esc(fLbl(m.sn,m.clk,m.per,m.det))}</span>`:pre?esc(parisT(m.d)):'TERMINÉ';
@@ -1886,9 +1887,9 @@ function footMatchesView(){
     const bg=stuFootBig(m); return `<div class="gt-line gtf click ${mn?'fv':''} ${bg?'big':''}" data-act="fmatch" data-id="${esc(m.id)}" ${bg?`title="${esc(bg)}"`:''}><span class="gt-l ${aw?'lose':''}"><b>${bg?'🔥 ':''}${esc(m.hn)}</b>${footLogo(m.hl,22)}</span><span class="gt-m">${mid}${live?' <span class="err" style="font-size:11px">🔴</span>':''}</span><span class="gt-r ${hw?'lose':''}">${footLogo(m.al,22)}<b>${esc(m.an)}</b></span></div>`; };
   const showLgH=!ui.fLg||ui.fLg==='mine';
   const grp=arr=>{ const o=[]; for(const m of arr){ let g=o.find(x=>x.lg===m.lg); if(!g){ g={lg:m.lg,ms:[]}; o.push(g); } g.ms.push(m); } return o; };
-  const body=days.map((d,i)=>`<div class="gt-day" style="text-transform:capitalize">${esc(d.k)} <span class="mut" style="text-transform:none">· ${d.ms.length} match${d.ms.length>1?'s':''}</span></div>`+(i===0?grp(d.ms).map(g=>`${showLgH?`<div class="gt-lg"><i></i>${esc(footLgName(g.lg))}</div>`:''}<div class="gt-grid">${g.ms.map(tileF).join('')}</div>`).join(''):`<div class="gt-list">${d.ms.map(lineF).join('')}</div>`)).join('');
+  const body=days.map((d,i)=>`${d.sep?'<h3 style="margin:26px 0 4px">Jours passés</h3>':''}<div class="gt-day" style="text-transform:capitalize">${d.td?'Aujourd’hui · ':''}${esc(d.k)} <span class="mut" style="text-transform:none">· ${d.ms.length} match${d.ms.length>1?'s':''}</span></div>`+(i===0?grp(d.ms).map(g=>`${showLgH?`<div class="gt-lg"><i></i>${esc(footLgName(g.lg))}</div>`:''}<div class="gt-grid">${g.ms.map(tileF).join('')}</div>`).join(''):`<div class="gt-list">${d.ms.map(lineF).join('')}</div>`)).join('');
   const rows=body;
-  return footControls()+`<div class="card"><div class="row" style="margin-bottom:10px">${footLgSel('fLg',ui.fLg,true,true)}<select id="fTeamF"><option value="">Tous les clubs</option>${teams.map(([id,n])=>`<option value="${esc(id)}" ${ui.fTeamF===id?'selected':''}>${esc(n)}</option>`).join('')}</select><select id="fWhen"><option value="all" ${w==='all'?'selected':''}>Toute la saison</option><option value="done" ${w==='done'?'selected':''}>Joués</option><option value="up" ${w==='up'?'selected':''}>À venir</option></select><select id="fMonth"><option value="">Tous les mois</option>${months.map(m=>`<option value="${esc(m)}" ${ui.fMonth===m?'selected':''}>${esc(new Date(m+'-15').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}))}</option>`).join('')}</select></div><p class="mut" style="margin:0 0 8px">${ms.length} match(s) · clique sur un match pour le détail · ☆ = ajouter le match à ton multiplex · 🔥 = à ne pas manquer · 🟥 carton rouge · 🎩 triplé · heures de Paris</p>${rows||'<p class="empty">Aucun match.</p>'}${ms.length>lim?`<div style="margin-top:8px"><button class="sec" data-act="fmore">Afficher plus</button></div>`:''}</div>`;
+  return footControls()+`<div class="card"><div class="row" style="margin-bottom:10px">${footLgSel('fLg',ui.fLg,true,true)}<select id="fTeamF"><option value="">Tous les clubs</option>${teams.map(([id,n])=>`<option value="${esc(id)}" ${ui.fTeamF===id?'selected':''}>${esc(n)}</option>`).join('')}</select><select id="fWhen"><option value="all" ${w==='all'?'selected':''}>Toute la saison</option><option value="done" ${w==='done'?'selected':''}>Joués</option><option value="up" ${w==='up'?'selected':''}>À venir</option></select><select id="fMonth"><option value="">Tous les mois</option>${months.map(m=>`<option value="${esc(m)}" ${ui.fMonth===m?'selected':''}>${esc(new Date(m+'-15').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}))}</option>`).join('')}</select></div><p class="mut" style="margin:0 0 8px">${ms.length} match(s) · clique sur un match pour le détail · ☆ = ajouter le match à ton multiplex · 🔥 = à ne pas manquer · 🟥 carton rouge · 🎩 triplé · heures de Paris</p>${rows||'<p class="empty">Aucun match.</p>'}${plus?`<div style="margin-top:8px"><button class="sec" data-act="fmore">Afficher plus</button></div>`:''}</div>`;
 }
 
 /* ---------- Fiche match ---------- */
